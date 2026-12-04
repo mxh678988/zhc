@@ -97,7 +97,11 @@ gh run view <run-id> --log | Select-String "合计|总体"
 ```powershell
 python 方案\工具\git_ref_guard.py            # 全远端 + main
 python 方案\工具\git_ref_guard.py --dry-run  # 只查不写
+git refguard --dry-run                       # 等价封装（alias 由 githooks/install.ps1 配置）
 ```
+
+`git fetch` 不会更新 packed-refs 里的跟踪引用（写松散 ref 失败），因此**每次 fetch 后
+需跑一次守卫**，否则 `status` 的 ahead/behind 会滞后于远端真值。
 
 实测（2026-12-04）：`origin/main`、`backup/main` 均恢复为 `b9c3da0`，`git status -sb`
 不再报 `[gone]`，`git fetch --prune origin` 后引用保持，复跑幂等（PASS）。

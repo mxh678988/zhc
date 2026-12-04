@@ -52,7 +52,16 @@ foreach ($h in @('pre-commit', 'pre-push')) {
     Write-Host "[OK] $h 就位 ($((Get-Item $f).Length) 字节)"
 }
 
-# 4) 清理 .git/hooks 下的同名旧副本，避免两处漂移
+# 4) 名字简短化：把引用守卫挂成 git 子命令，避免每次敲长路径
+#    注意本机 PowerShell 给原生 git 传参时会吞双引号，故单引号包裹脚本路径
+git -C $root config alias.refguard "!python -X utf8 '方案/工具/git_ref_guard.py'"
+if ($LASTEXITCODE -eq 0) {
+    Write-Host '[OK] 已配置 git refguard（等价 git fetch 后修引用）'
+} else {
+    Write-Host '[WARN] 配置 alias.refguard 失败，可直接用 python 方案/工具/git_ref_guard.py'
+}
+
+# 5) 清理 .git/hooks 下的同名旧副本，避免两处漂移
 $legacy = Join-Path $root '.git/hooks'
 foreach ($h in @('pre-commit', 'pre-push')) {
     $old = Join-Path $legacy $h
