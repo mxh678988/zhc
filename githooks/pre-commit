@@ -1,0 +1,23 @@
+#!/bin/sh
+# ZHC 提交前门禁（正本入库于 githooks/，由 core.hooksPath 生效）
+# 规则：架构自检未通过（EXIT != 0）即阻止提交。
+# 历史：原先只存在于 .git/hooks/ 下，不入库 → 新克隆/换机后门禁静默消失。
+#       现改由本目录入库管理，安装见 githooks/install.ps1。
+# 绕过：git commit --no-verify（仅限确认自检已人工跑过时使用）
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
+cd "$root" || exit 1
+
+out=$(python -X utf8 "$root/方案/工具/架构自检.py" 2>&1)
+rc=$?
+
+if [ "$rc" -ne 0 ]; then
+    echo "----------------------------------------------------------"
+    echo "$out" | tail -n 20
+    echo "----------------------------------------------------------"
+    echo "[pre-commit] 架构自检未通过（EXIT=$rc），本次提交被拒绝。"
+    echo "[pre-commit] 修复后重试；确需临时跳过请用 git commit --no-verify。"
+    exit 1
+fi
+
+echo "[pre-commit] 架构自检通过，放行提交。"
+exit 0

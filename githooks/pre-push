@@ -1,0 +1,65 @@
+#!/bin/sh
+# ZHC 推送前门禁（正本入库于 githooks/，由 core.hooksPath 生效）
+# 第二道防线：提交已过 pre-commit，但推送前仍需复验，防止
+#   (1) 用 --no-verify 提交进来的坏状态被推上远端；
+#   (2) 单体大文件（>50MB）进入历史触发 GitHub 硬限制 / 仓库膨胀。
+#     GitHub 单文件硬限 100MB，此处提前在 50MB 拦截留余量。
+# 历史：原先只存在于 .git/hooks/ 下，不入库 → 新克隆/换机后门禁静默消失。
+#       现改由本目录入库管理，安装见 githooks/install.ps1。
+# 绕过：git push --no-verify（仅限确认门禁已人工跑过且大文件已确认必要时使用）
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
+cd "$root" || exit 1
+
+MAX_BYTES=52428800
+ZERO=0000000000000000000000000000000000000000
+status=0
+
+# --- 防线 2-1：架构自检复验 ---
+out=$(python -X utf8 "$root/方案/工具/架构自检.py" 2>&1)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    echo "----------------------------------------------------------"
+    echo "$out" | tail -n 20
+    echo "----------------------------------------------------------"
+    echo "[pre-push] 架构自检未通过（EXIT=$rc），本次推送被拒绝。"
+    status=1
+else
+    echo "[pre-push] 架构自检通过。"
+fi
+
+# --- 防线 2-2：待推送对象体积闸门 ---
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$ZERO" ] && continue
+    case "$local_ref" in
+        refs/heads/*) ;;
+        *) continue ;;
+    esac
+
+    if [ "$remote_sha" = "$ZERO" ] || [ -z "$remote_sha" ]; then
+        range="$local_sha"
+    else
+        range="$remote_sha..$local_sha"
+    fi
+
+    big=$(git rev-list --objects "$range" 2>/dev/null \
+        | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' 2>/dev/null \
+        | awk -v max="$MAX_BYTES" '$1=="blob" && $3+0 > max {printf "  %.1f MB  %s\n", $3/1048576, $4}')
+
+    if [ -n "$big" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 以下文件超过 50MB，推送被拒绝（$local_ref）："
+        echo "$big"
+        echo "[pre-push] 请移出版本库或改用归档方案；确需推送请用 git push --no-verify。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+done
+
+if [ "$status" -ne 0 ]; then
+    echo "[pre-push] 推送前门禁未通过，已终止。"
+    exit 1
+fi
+
+echo "[pre-push] 门禁全部通过，放行推送。"
+exit 0

@@ -1,0 +1,35 @@
+# ZHC 换行符与文本属性（防止跨机检出时门禁脚本被改写为 CRLF）
+# 背景：githooks/ 下是 sh 脚本，一旦被检出成 CRLF，sh 会报
+#       `$'\r': command not found`，门禁直接失效且报错难以定位。
+#       显式锁死 eol=lf，不依赖各机器 core.autocrlf 设置。
+
+# 注意：不写 `* text=auto`。仓库内已有文件行尾并不统一，一旦全局规范化，
+# 下次 add 会把全仓库文件重写一遍，制造海量伪改动与无谓冲突。
+# 因此只对"必须特定行尾才正确"的文件显式声明。
+
+githooks/pre-commit  text eol=lf
+githooks/pre-push    text eol=lf
+
+# Python 源码统一 LF（含守卫脚本，避免混行尾进入 diff 噪声）
+*.py                 text eol=lf
+
+# Windows 专属脚本保留 CRLF（PowerShell 生态习惯）
+*.ps1                text eol=crlf
+
+# 二进制：不做换行转换、不做文本 diff
+*.vsix               binary
+*.exe                binary
+*.zip                binary
+*.7z                 binary
+*.safetensors        binary
+*.gguf               binary
+*.onnx               binary
+*.pt                 binary
+*.ckpt               binary
+*.png                binary
+*.jpg                binary
+*.jpeg               binary
+*.gif                binary
+*.webp               binary
+*.woff               binary
+*.woff2              binary

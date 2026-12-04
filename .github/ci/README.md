@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: 350ab7144af9618434cdce7bfa6d84e8_197d1e0aef8311f1a20652540072b1e8
+    ReservedCode1: EzolWsW6eGjtg8madXSzOoJkDGU+OqLgX4xvj6eP4Qzsi7ywpa9zdnUVKLinvlJvNoVHnhghT0+UaX3gfLCjgyFReywa+JlaLpRET8FFB82k+FWtPPRn5MzkWGOwVAb5d+/Gu01v2/axmvxA3AKJ9sOJ28T7XwKEhxm5K+FsbVPzYq6pUqSdY3vThI4=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: 350ab7144af9618434cdce7bfa6d84e8_197d1e0aef8311f1a20652540072b1e8
+    ReservedCode2: EzolWsW6eGjtg8madXSzOoJkDGU+OqLgX4xvj6eP4Qzsi7ywpa9zdnUVKLinvlJvNoVHnhghT0+UaX3gfLCjgyFReywa+JlaLpRET8FFB82k+FWtPPRn5MzkWGOwVAb5d+/Gu01v2/axmvxA3AKJ9sOJ28T7XwKEhxm5K+FsbVPzYq6pUqSdY3vThI4=
+---
+
 # CI 门禁口径（架构自检）
 
 本目录承载 GitHub Actions 侧的架构自检入口，与本地两道钩子构成同一套护栏。
@@ -6,11 +17,28 @@
 
 | 层 | 位置 | 触发 | 覆盖 |
 | --- | --- | --- | --- |
-| 第一道 | `.git/hooks/pre-commit` | 每次 `git commit` | 全量 15 项架构自检 |
-| 第二道 | `.git/hooks/pre-push` | 每次 `git push` | 全量 15 项 + 单 blob >50MB 拦截 |
+| 第一道 | `githooks/pre-commit`（经 `core.hooksPath` 生效） | 每次 `git commit` | 全量 15 项架构自检 |
+| 第二道 | `githooks/pre-push`（经 `core.hooksPath` 生效） | 每次 `git push` | 全量 15 项 + 单 blob >50MB 拦截 |
 | 第三道 | `.github/workflows/arch-selfcheck.yml` | push/PR 到 `main`、手动 | CI 可验证子集 11 项 |
 
 前两道属本地、可被 `--no-verify` 绕过；第三道在 GitHub 侧独立执行，用于兜住绕过本地钩子的推送。
+
+## 本地门禁正本入库（修复：钩子原不入库导致门禁静默消失）
+
+原先两道钩子只存在于 `.git/hooks/` 下（该目录不入版本库），新克隆或换机后
+`pre-commit` / `pre-push` 静默消失，而 CI 仅覆盖 11 项——本地全量门禁等于凭空失效，
+且没有任何提示。
+
+现改为：正本入库于 `githooks/`，由 `core.hooksPath = githooks` 直接生效，钩子与仓库
+同源、同版本、可回溯。安装/重建：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File githooks/install.ps1
+```
+
+脚本做四件事：设 `core.hooksPath`、校验两份钩子存在、把 CRLF 归一为 LF（CRLF 会让
+sh 报 `$'\r': command not found`）、把 `.git/hooks/` 下的同名旧副本重命名为
+`*.superseded.<时间戳>` 以免两处漂移。
 
 ## 为什么 CI 只跑 11 项
 
@@ -50,3 +78,30 @@ gh run view <run-id> --log | Select-String "合计|总体"
 ```
 
 预期：`main` 最新一次 run 为 success；出现 failure 时按日志中 `[FAIL]` 的编号定位漂移点，修复后重新提交。
+
+## 远端跟踪引用守卫（修复：`origin/main` 静默丢失导致 status 长期显示 `[gone]`）
+
+本机 git 2.56.0.windows.2 在非系统卷上存在缺陷：需要为 ref 新建子目录层级时
+（如 `refs/remotes/origin/main`），`git fetch` / `git update-ref` 一律返回 0 却不落盘。
+实证：`git fetch origin -v` 打印 `* [new branch] main -> origin/main`，随后
+`.git/refs/remotes/origin/` 为空、`packed-refs` 也无记录，于是 `git status -sb` 长期
+显示 `## main...origin/main [gone]`、`git rev-parse origin/main` 报 ambiguous argument，
+而 `git ls-remote` 一切正常。已排除 ACL、reftable、refspec、仓库损坏、8.3 短名等因素；
+单层 ref（`refs/heads/main`）写入正常，仅"需新建子目录"的 ref 失败。
+
+修复方式：`方案/工具/git_ref_guard.py` 绕开 `update-ref`，直接增量维护
+`.git/packed-refs`（git 官方引用存储，读取优先级与松散 ref 等价），不建目录、不改
+配置、不碰远端。安全设计：先以 `ls-remote` 取远端真值（唯一可信来源）→ 一致即一个
+字节都不写 → 写前备份 `packed-refs.bak.<时间戳>` → 原子替换 → 写后自校验 → 备份自收敛。
+
+```powershell
+python 方案\工具\git_ref_guard.py            # 全远端 + main
+python 方案\工具\git_ref_guard.py --dry-run  # 只查不写
+```
+
+实测（2026-12-04）：`origin/main`、`backup/main` 均恢复为 `b9c3da0`，`git status -sb`
+不再报 `[gone]`，`git fetch --prune origin` 后引用保持，复跑幂等（PASS）。
+
+**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此缺陷：本机 D 盘仓库实测会被
+清空 `.git` 结构，属不可逆破坏。修复只走 packed-refs 增量改写。
+*（内容由AI生成，仅供参考）*
