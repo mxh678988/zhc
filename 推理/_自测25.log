@@ -1,0 +1,3 @@
+E:\Program Files\Tencent\Marvis\MarvisAgent\1.60.3200.29\runtime\python311\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+[自测] 全部通过（521 项，离线，无外网）

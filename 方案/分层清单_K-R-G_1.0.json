@@ -1,0 +1,1798 @@
+{
+  "口径": "K-R-G 1.0（K=核心算法层 / R=底层架构层 / G=边缘代码层）",
+  "口径说明": "行数均为有效代码行(eff)：非空且非整行注释；与源文件代码行数同口径。Compiler 整类计入 K2，其方法另按 K2/K3 明细计入子域，故子域合计略大于层合计。本口径与既有「门禁第 N 级」「消融 L0~L4」命名空间无关，不得混用。",
+  "归类规则": [
+    {
+      "layer": "K",
+      "sub": "K1-词法与字符集",
+      "names": [
+        "Token",
+        "Lexer",
+        "is_word_char"
+      ]
+    },
+    {
+      "layer": "K",
+      "sub": "K4-编译诊断与定位",
+      "names": [
+        "编译错误",
+        "_锚",
+        "_定位",
+        "_列",
+        "_码模式",
+        "_行模式",
+        "_定位锚",
+        "_语句锚"
+      ]
+    },
+    {
+      "layer": "K",
+      "sub": "K2-语法解析与符号",
+      "names": [
+        "FuncSig"
+      ]
+    },
+    {
+      "layer": "K",
+      "sub": "K0-编译器类(整类)",
+      "names": [
+        "Compiler"
+      ]
+    },
+    {
+      "layer": "R",
+      "sub": "R1-C运行时文本",
+      "names": [
+        "ZHC_RUNTIME"
+      ]
+    },
+    {
+      "layer": "R",
+      "sub": "R2-wasm目标垫片",
+      "names": [
+        "ZHC_WASM_SHIM"
+      ]
+    },
+    {
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "names": [
+        "_c_str",
+        "c_string",
+        "find_vcvars",
+        "build",
+        "find_wasi_sdk",
+        "find_wasmtime",
+        "build_wasm"
+      ]
+    },
+    {
+      "layer": "R",
+      "sub": "R4-进程治理",
+      "names": [
+        "_杀进程树",
+        "_限时运行"
+      ]
+    },
+    {
+      "layer": "G",
+      "sub": "G3-文档与手册",
+      "names": [
+        "api_manual",
+        "_pad"
+      ]
+    },
+    {
+      "layer": "G",
+      "sub": "G2-注册表与元数据",
+      "names": [
+        "BUILTINS",
+        "BUILTIN_DOC"
+      ]
+    },
+    {
+      "layer": "G",
+      "sub": "G4-入口与语言数据表",
+      "names": [
+        "main",
+        "_桥目录",
+        "FULL2HALF",
+        "KEYWORDS",
+        "KEYWORDS_SORTED",
+        "KW_SET",
+        "P4_NEW_WORDS",
+        "TYPE_KW",
+        "C_TYPE",
+        "TYPE_CN",
+        "TYPE_CN2",
+        "CONTAINER_TYPES",
+        "OPERATORS",
+        "_TYPEWORD_ARG"
+      ]
+    },
+    {
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "prefix": [
+        "_bi_"
+      ],
+      "names": [
+        "_as_ptr",
+        "_as_i64",
+        "_wrap",
+        "_need_container",
+        "_text_arg"
+      ]
+    }
+  ],
+  "源文件": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\zhc.py",
+  "源指纹SHA256": "471F11D53855164D621EA7FAC6E798511C3E27F63AEB78025B39BF820EA64CB5",
+  "源字节数": 154617,
+  "物理行数": 3894,
+  "代码行数": 3354,
+  "顶层单元数": 66,
+  "分层汇总": {
+    "R": {
+      "units": 11,
+      "eff": 1839,
+      "names": [
+        "_c_str",
+        "c_string",
+        "find_vcvars",
+        "build",
+        "find_wasi_sdk",
+        "find_wasmtime",
+        "build_wasm",
+        "_杀进程树",
+        "_限时运行",
+        "ZHC_WASM_SHIM",
+        "ZHC_RUNTIME"
+      ]
+    },
+    "G": {
+      "units": 64,
+      "eff": 389,
+      "names": [
+        "_桥目录",
+        "_as_ptr",
+        "_as_i64",
+        "_bi_tick",
+        "_bi_pid",
+        "_bi_sleep",
+        "_bi_alloc",
+        "_bi_free",
+        "_bi_read_byte",
+        "_bi_write_byte",
+        "_bi_read_word",
+        "_bi_write_word",
+        "_bi_read_dword",
+        "_bi_write_dword",
+        "_bi_read_qword",
+        "_bi_msgbox",
+        "_bi_getenv",
+        "_bi_addr2str",
+        "_bi_input",
+        "_bi_read_file",
+        "_text_arg",
+        "_bi_write_file",
+        "_bi_append_file",
+        "_bi_write_line",
+        "_bi_file_size",
+        "_bi_file_exists",
+        "_bi_argc",
+        "_bi_arg",
+        "_bi_free_text",
+        "_bi_concat",
+        "_bi_tostr",
+        "_bi_len",
+        "_bi_eq",
+        "_wrap",
+        "_need_container",
+        "_bi_cnew",
+        "_bi_clen",
+        "_bi_cget",
+        "_bi_cset",
+        "_bi_cpush",
+        "_bi_addcol",
+        "_bi_tojson",
+        "_bi_fromjson",
+        "_bi_bridge_ok",
+        "_bi_bridge_call",
+        "_pad",
+        "api_manual",
+        "main",
+        "FULL2HALF",
+        "KEYWORDS",
+        "P4_NEW_WORDS",
+        "KEYWORDS_SORTED",
+        "KW_SET",
+        "TYPE_KW",
+        "C_TYPE",
+        "TYPE_CN",
+        "TYPE_CN2",
+        "CONTAINER_TYPES",
+        "OPERATORS",
+        "BUILTINS",
+        "BUILTIN_DOC",
+        "KEYWORDS_SORTED",
+        "KW_SET",
+        "_TYPEWORD_ARG"
+      ]
+    },
+    "K": {
+      "units": 13,
+      "eff": 1101,
+      "names": [
+        "is_word_char",
+        "Token",
+        "_锚",
+        "_定位",
+        "_列",
+        "编译错误",
+        "Lexer",
+        "FuncSig",
+        "Compiler",
+        "_码模式",
+        "_行模式",
+        "_定位锚",
+        "_语句锚"
+      ]
+    }
+  },
+  "子域汇总": {
+    "R3-工具链驱动": {
+      "units": 7,
+      "eff": 139,
+      "names": [
+        "_c_str",
+        "c_string",
+        "find_vcvars",
+        "build",
+        "find_wasi_sdk",
+        "find_wasmtime",
+        "build_wasm"
+      ]
+    },
+    "G4-入口与语言数据表": {
+      "units": 16,
+      "eff": 133,
+      "names": [
+        "_桥目录",
+        "main",
+        "FULL2HALF",
+        "KEYWORDS",
+        "P4_NEW_WORDS",
+        "KEYWORDS_SORTED",
+        "KW_SET",
+        "TYPE_KW",
+        "C_TYPE",
+        "TYPE_CN",
+        "TYPE_CN2",
+        "CONTAINER_TYPES",
+        "OPERATORS",
+        "KEYWORDS_SORTED",
+        "KW_SET",
+        "_TYPEWORD_ARG"
+      ]
+    },
+    "K1-词法与字符集": {
+      "units": 3,
+      "eff": 180,
+      "names": [
+        "is_word_char",
+        "Token",
+        "Lexer"
+      ]
+    },
+    "K4-编译诊断与定位": {
+      "units": 8,
+      "eff": 71,
+      "names": [
+        "_锚",
+        "_定位",
+        "_列",
+        "编译错误",
+        "_码模式",
+        "_行模式",
+        "_定位锚",
+        "_语句锚"
+      ]
+    },
+    "G1-内置函数胶水": {
+      "units": 44,
+      "eff": 148,
+      "names": [
+        "_as_ptr",
+        "_as_i64",
+        "_bi_tick",
+        "_bi_pid",
+        "_bi_sleep",
+        "_bi_alloc",
+        "_bi_free",
+        "_bi_read_byte",
+        "_bi_write_byte",
+        "_bi_read_word",
+        "_bi_write_word",
+        "_bi_read_dword",
+        "_bi_write_dword",
+        "_bi_read_qword",
+        "_bi_msgbox",
+        "_bi_getenv",
+        "_bi_addr2str",
+        "_bi_input",
+        "_bi_read_file",
+        "_text_arg",
+        "_bi_write_file",
+        "_bi_append_file",
+        "_bi_write_line",
+        "_bi_file_size",
+        "_bi_file_exists",
+        "_bi_argc",
+        "_bi_arg",
+        "_bi_free_text",
+        "_bi_concat",
+        "_bi_tostr",
+        "_bi_len",
+        "_bi_eq",
+        "_wrap",
+        "_need_container",
+        "_bi_cnew",
+        "_bi_clen",
+        "_bi_cget",
+        "_bi_cset",
+        "_bi_cpush",
+        "_bi_addcol",
+        "_bi_tojson",
+        "_bi_fromjson",
+        "_bi_bridge_ok",
+        "_bi_bridge_call"
+      ]
+    },
+    "G3-文档与手册": {
+      "units": 2,
+      "eff": 26,
+      "names": [
+        "_pad",
+        "api_manual"
+      ]
+    },
+    "K2-语法解析与符号": {
+      "units": 50,
+      "eff": 728,
+      "names": [
+        "FuncSig",
+        "Compiler.__init__",
+        "Compiler.peek",
+        "Compiler.next",
+        "Compiler.is_kw",
+        "Compiler.accept_kw",
+        "Compiler.expect_kw",
+        "Compiler.is_op",
+        "Compiler.accept_op",
+        "Compiler.expect_op",
+        "Compiler.expect_id",
+        "Compiler.expect_type",
+        "Compiler.push_scope",
+        "Compiler.pop_scope",
+        "Compiler.declare",
+        "Compiler.lookup",
+        "Compiler.scan_signatures",
+        "Compiler.find_func",
+        "Compiler.compile",
+        "Compiler.parse_block",
+        "Compiler.parse_stmt",
+        "Compiler.stmt_define",
+        "Compiler.at_stmt_boundary",
+        "Compiler.stmt_assign",
+        "Compiler.stmt_output",
+        "Compiler.stmt_if",
+        "Compiler.中文名",
+        "Compiler.stmt_while",
+        "Compiler.stmt_for",
+        "Compiler.stmt_iter",
+        "Compiler.stmt_func",
+        "Compiler.stmt_return",
+        "Compiler.stmt_call",
+        "Compiler.stmt_extern",
+        "Compiler.parse_builtin",
+        "Compiler.parse_expr",
+        "Compiler.parse_or",
+        "Compiler.parse_and",
+        "Compiler.parse_not",
+        "Compiler._scal",
+        "Compiler.parse_cmp",
+        "Compiler.parse_bitor",
+        "Compiler.parse_bitxor",
+        "Compiler.parse_bitand",
+        "Compiler.parse_shift",
+        "Compiler.parse_add",
+        "Compiler.parse_mul",
+        "Compiler.parse_unary",
+        "Compiler.parse_primary",
+        "Compiler.parse_call"
+      ]
+    },
+    "K0-编译器类(整类)": {
+      "units": 1,
+      "eff": 841,
+      "names": [
+        "Compiler"
+      ]
+    },
+    "K3-代码生成与类型转换": {
+      "units": 4,
+      "eff": 119,
+      "names": [
+        "Compiler.new_label",
+        "Compiler.emit",
+        "Compiler.cast",
+        "Compiler.assemble"
+      ]
+    },
+    "R4-进程治理": {
+      "units": 2,
+      "eff": 28,
+      "names": [
+        "_杀进程树",
+        "_限时运行"
+      ]
+    },
+    "G2-注册表与元数据": {
+      "units": 2,
+      "eff": 82,
+      "names": [
+        "BUILTINS",
+        "BUILTIN_DOC"
+      ]
+    },
+    "R2-wasm目标垫片": {
+      "units": 1,
+      "eff": 279,
+      "names": [
+        "ZHC_WASM_SHIM"
+      ]
+    },
+    "R1-C运行时文本": {
+      "units": 1,
+      "eff": 1393,
+      "names": [
+        "ZHC_RUNTIME"
+      ]
+    }
+  },
+  "单元清单": [
+    {
+      "kind": "func",
+      "name": "_c_str",
+      "start": 30,
+      "end": 48,
+      "eff": 19,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_桥目录",
+      "start": 51,
+      "end": 52,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "is_word_char",
+      "start": 124,
+      "end": 134,
+      "eff": 10,
+      "layer": "K",
+      "sub": "K1-词法与字符集",
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "name": "Token",
+      "start": 137,
+      "end": 149,
+      "eff": 10,
+      "layer": "K",
+      "sub": "K1-词法与字符集",
+      "methods": [
+        {
+          "name": "__init__",
+          "start": 142,
+          "end": 146,
+          "eff": 5,
+          "sub": null
+        },
+        {
+          "name": "__repr__",
+          "start": 148,
+          "end": 149,
+          "eff": 2,
+          "sub": null
+        }
+      ]
+    },
+    {
+      "kind": "func",
+      "name": "_锚",
+      "start": 163,
+      "end": 164,
+      "eff": 2,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_定位",
+      "start": 167,
+      "end": 169,
+      "eff": 3,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_列",
+      "start": 172,
+      "end": 179,
+      "eff": 8,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位",
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "name": "编译错误",
+      "start": 182,
+      "end": 241,
+      "eff": 54,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位",
+      "methods": [
+        {
+          "name": "__init__",
+          "start": 193,
+          "end": 223,
+          "eff": 30,
+          "sub": null
+        },
+        {
+          "name": "__str__",
+          "start": 225,
+          "end": 226,
+          "eff": 2,
+          "sub": null
+        },
+        {
+          "name": "定位",
+          "start": 228,
+          "end": 230,
+          "eff": 3,
+          "sub": null
+        },
+        {
+          "name": "转字典",
+          "start": 232,
+          "end": 241,
+          "eff": 10,
+          "sub": null
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Lexer",
+      "start": 246,
+      "end": 423,
+      "eff": 160,
+      "layer": "K",
+      "sub": "K1-词法与字符集",
+      "methods": [
+        {
+          "name": "__init__",
+          "start": 247,
+          "end": 262,
+          "eff": 13,
+          "sub": null
+        },
+        {
+          "name": "_列",
+          "start": 264,
+          "end": 269,
+          "eff": 6,
+          "sub": null
+        },
+        {
+          "name": "_行号",
+          "start": 271,
+          "end": 275,
+          "eff": 5,
+          "sub": null
+        },
+        {
+          "name": "emit",
+          "start": 277,
+          "end": 280,
+          "eff": 4,
+          "sub": null
+        },
+        {
+          "name": "run",
+          "start": 282,
+          "end": 314,
+          "eff": 33,
+          "sub": null
+        },
+        {
+          "name": "lex_string",
+          "start": 316,
+          "end": 339,
+          "eff": 24,
+          "sub": null
+        },
+        {
+          "name": "lex_number",
+          "start": 341,
+          "end": 353,
+          "eff": 13,
+          "sub": null
+        },
+        {
+          "name": "lex_quoted_ident",
+          "start": 355,
+          "end": 367,
+          "eff": 13,
+          "sub": null
+        },
+        {
+          "name": "lex_word",
+          "start": 369,
+          "end": 404,
+          "eff": 30,
+          "sub": null
+        },
+        {
+          "name": "lex_operator",
+          "start": 406,
+          "end": 423,
+          "eff": 18,
+          "sub": null
+        }
+      ]
+    },
+    {
+      "kind": "func",
+      "name": "_as_ptr",
+      "start": 430,
+      "end": 436,
+      "eff": 7,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_as_i64",
+      "start": 439,
+      "end": 443,
+      "eff": 5,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_tick",
+      "start": 446,
+      "end": 447,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_pid",
+      "start": 450,
+      "end": 451,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_sleep",
+      "start": 454,
+      "end": 455,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_alloc",
+      "start": 458,
+      "end": 460,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_free",
+      "start": 463,
+      "end": 464,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_read_byte",
+      "start": 467,
+      "end": 469,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_write_byte",
+      "start": 472,
+      "end": 474,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_read_word",
+      "start": 477,
+      "end": 479,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_write_word",
+      "start": 482,
+      "end": 484,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_read_dword",
+      "start": 487,
+      "end": 489,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_write_dword",
+      "start": 492,
+      "end": 494,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_read_qword",
+      "start": 497,
+      "end": 499,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_msgbox",
+      "start": 502,
+      "end": 504,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_getenv",
+      "start": 507,
+      "end": 508,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_addr2str",
+      "start": 511,
+      "end": 512,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_input",
+      "start": 517,
+      "end": 519,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_read_file",
+      "start": 522,
+      "end": 523,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_text_arg",
+      "start": 526,
+      "end": 535,
+      "eff": 10,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_write_file",
+      "start": 538,
+      "end": 540,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_append_file",
+      "start": 543,
+      "end": 545,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_write_line",
+      "start": 548,
+      "end": 550,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_file_size",
+      "start": 553,
+      "end": 554,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_file_exists",
+      "start": 557,
+      "end": 558,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_argc",
+      "start": 561,
+      "end": 562,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_arg",
+      "start": 565,
+      "end": 566,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_free_text",
+      "start": 569,
+      "end": 570,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_concat",
+      "start": 575,
+      "end": 577,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_tostr",
+      "start": 580,
+      "end": 588,
+      "eff": 9,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_len",
+      "start": 591,
+      "end": 592,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_eq",
+      "start": 595,
+      "end": 597,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_wrap",
+      "start": 600,
+      "end": 616,
+      "eff": 17,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_need_container",
+      "start": 619,
+      "end": 624,
+      "eff": 5,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_cnew",
+      "start": 628,
+      "end": 629,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_clen",
+      "start": 632,
+      "end": 633,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_cget",
+      "start": 636,
+      "end": 638,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_cset",
+      "start": 641,
+      "end": 643,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_cpush",
+      "start": 646,
+      "end": 647,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_addcol",
+      "start": 650,
+      "end": 652,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_tojson",
+      "start": 655,
+      "end": 656,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_fromjson",
+      "start": 659,
+      "end": 660,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_bridge_ok",
+      "start": 663,
+      "end": 664,
+      "eff": 2,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_bi_bridge_call",
+      "start": 667,
+      "end": 669,
+      "eff": 3,
+      "layer": "G",
+      "sub": "G1-内置函数胶水",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_pad",
+      "start": 761,
+      "end": 764,
+      "eff": 4,
+      "layer": "G",
+      "sub": "G3-文档与手册",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "api_manual",
+      "start": 767,
+      "end": 788,
+      "eff": 22,
+      "layer": "G",
+      "sub": "G3-文档与手册",
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "name": "FuncSig",
+      "start": 809,
+      "end": 817,
+      "eff": 9,
+      "layer": "K",
+      "sub": "K2-语法解析与符号",
+      "methods": [
+        {
+          "name": "__init__",
+          "start": 810,
+          "end": 817,
+          "eff": 8,
+          "sub": null
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Compiler",
+      "start": 2690,
+      "end": 3625,
+      "eff": 841,
+      "layer": "K",
+      "sub": "K0-编译器类(整类)",
+      "methods": [
+        {
+          "name": "__init__",
+          "start": 2691,
+          "end": 2706,
+          "eff": 15,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "peek",
+          "start": 2709,
+          "end": 2714,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "next",
+          "start": 2716,
+          "end": 2719,
+          "eff": 4,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "is_kw",
+          "start": 2721,
+          "end": 2723,
+          "eff": 3,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "accept_kw",
+          "start": 2725,
+          "end": 2729,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "expect_kw",
+          "start": 2731,
+          "end": 2736,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "is_op",
+          "start": 2738,
+          "end": 2740,
+          "eff": 3,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "accept_op",
+          "start": 2742,
+          "end": 2746,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "expect_op",
+          "start": 2748,
+          "end": 2753,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "expect_id",
+          "start": 2755,
+          "end": 2777,
+          "eff": 23,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "expect_type",
+          "start": 2779,
+          "end": 2786,
+          "eff": 8,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "push_scope",
+          "start": 2789,
+          "end": 2790,
+          "eff": 2,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "pop_scope",
+          "start": 2792,
+          "end": 2793,
+          "eff": 2,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "declare",
+          "start": 2795,
+          "end": 2799,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "lookup",
+          "start": 2801,
+          "end": 2814,
+          "eff": 14,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "new_label",
+          "start": 2816,
+          "end": 2818,
+          "eff": 3,
+          "sub": "K3-代码生成与类型转换"
+        },
+        {
+          "name": "emit",
+          "start": 2820,
+          "end": 2821,
+          "eff": 2,
+          "sub": "K3-代码生成与类型转换"
+        },
+        {
+          "name": "scan_signatures",
+          "start": 2824,
+          "end": 2892,
+          "eff": 67,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "find_func",
+          "start": 2894,
+          "end": 2898,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "compile",
+          "start": 2900,
+          "end": 2907,
+          "eff": 8,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_block",
+          "start": 2910,
+          "end": 2924,
+          "eff": 14,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_stmt",
+          "start": 2926,
+          "end": 2961,
+          "eff": 36,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_define",
+          "start": 2963,
+          "end": 2987,
+          "eff": 18,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "at_stmt_boundary",
+          "start": 2992,
+          "end": 2996,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_assign",
+          "start": 2998,
+          "end": 3006,
+          "eff": 9,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_output",
+          "start": 3008,
+          "end": 3038,
+          "eff": 30,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_if",
+          "start": 3040,
+          "end": 3058,
+          "eff": 19,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "中文名",
+          "start": 3060,
+          "end": 3066,
+          "eff": 7,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_while",
+          "start": 3068,
+          "end": 3097,
+          "eff": 29,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_for",
+          "start": 3099,
+          "end": 3119,
+          "eff": 21,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_iter",
+          "start": 3121,
+          "end": 3161,
+          "eff": 39,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_func",
+          "start": 3163,
+          "end": 3194,
+          "eff": 30,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_return",
+          "start": 3196,
+          "end": 3209,
+          "eff": 14,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_call",
+          "start": 3211,
+          "end": 3213,
+          "eff": 3,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "stmt_extern",
+          "start": 3215,
+          "end": 3243,
+          "eff": 28,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_builtin",
+          "start": 3245,
+          "end": 3271,
+          "eff": 23,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_expr",
+          "start": 3274,
+          "end": 3275,
+          "eff": 2,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_or",
+          "start": 3277,
+          "end": 3283,
+          "eff": 7,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_and",
+          "start": 3285,
+          "end": 3291,
+          "eff": 7,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_not",
+          "start": 3293,
+          "end": 3297,
+          "eff": 5,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "_scal",
+          "start": 3300,
+          "end": 3314,
+          "eff": 15,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_cmp",
+          "start": 3316,
+          "end": 3344,
+          "eff": 27,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_bitor",
+          "start": 3347,
+          "end": 3352,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_bitxor",
+          "start": 3354,
+          "end": 3359,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_bitand",
+          "start": 3361,
+          "end": 3366,
+          "eff": 6,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_shift",
+          "start": 3368,
+          "end": 3382,
+          "eff": 15,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_add",
+          "start": 3384,
+          "end": 3403,
+          "eff": 18,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_mul",
+          "start": 3405,
+          "end": 3424,
+          "eff": 18,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_unary",
+          "start": 3426,
+          "end": 3433,
+          "eff": 8,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_primary",
+          "start": 3435,
+          "end": 3469,
+          "eff": 35,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "parse_call",
+          "start": 3471,
+          "end": 3502,
+          "eff": 32,
+          "sub": "K2-语法解析与符号"
+        },
+        {
+          "name": "cast",
+          "start": 3504,
+          "end": 3563,
+          "eff": 57,
+          "sub": "K3-代码生成与类型转换"
+        },
+        {
+          "name": "assemble",
+          "start": 3566,
+          "end": 3625,
+          "eff": 57,
+          "sub": "K3-代码生成与类型转换"
+        }
+      ]
+    },
+    {
+      "kind": "func",
+      "name": "c_string",
+      "start": 3628,
+      "end": 3632,
+      "eff": 5,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "find_vcvars",
+      "start": 3637,
+      "end": 3648,
+      "eff": 12,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "build",
+      "start": 3651,
+      "end": 3680,
+      "eff": 26,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "find_wasi_sdk",
+      "start": 3683,
+      "end": 3718,
+      "eff": 34,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "find_wasmtime",
+      "start": 3721,
+      "end": 3740,
+      "eff": 20,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "build_wasm",
+      "start": 3743,
+      "end": 3766,
+      "eff": 23,
+      "layer": "R",
+      "sub": "R3-工具链驱动",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_杀进程树",
+      "start": 3769,
+      "end": 3778,
+      "eff": 10,
+      "layer": "R",
+      "sub": "R4-进程治理",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "_限时运行",
+      "start": 3781,
+      "end": 3799,
+      "eff": 18,
+      "layer": "R",
+      "sub": "R4-进程治理",
+      "methods": []
+    },
+    {
+      "kind": "func",
+      "name": "main",
+      "start": 3802,
+      "end": 3890,
+      "eff": 78,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表",
+      "methods": []
+    }
+  ],
+  "模块级数据块": [
+    {
+      "name": "FULL2HALF",
+      "start": 55,
+      "end": 61,
+      "eff": 7,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "KEYWORDS",
+      "start": 64,
+      "end": 80,
+      "eff": 12,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "P4_NEW_WORDS",
+      "start": 84,
+      "end": 89,
+      "eff": 5,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "KEYWORDS_SORTED",
+      "start": 91,
+      "end": 91,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "KW_SET",
+      "start": 92,
+      "end": 92,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "TYPE_KW",
+      "start": 94,
+      "end": 101,
+      "eff": 6,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "C_TYPE",
+      "start": 102,
+      "end": 108,
+      "eff": 6,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "TYPE_CN",
+      "start": 110,
+      "end": 115,
+      "eff": 6,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "TYPE_CN2",
+      "start": 117,
+      "end": 117,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "CONTAINER_TYPES",
+      "start": 118,
+      "end": 118,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "OPERATORS",
+      "start": 121,
+      "end": 121,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "_码模式",
+      "start": 153,
+      "end": 153,
+      "eff": 1,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位"
+    },
+    {
+      "name": "_行模式",
+      "start": 154,
+      "end": 154,
+      "eff": 1,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位"
+    },
+    {
+      "name": "_定位锚",
+      "start": 157,
+      "end": 157,
+      "eff": 1,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位"
+    },
+    {
+      "name": "_语句锚",
+      "start": 160,
+      "end": 160,
+      "eff": 1,
+      "layer": "K",
+      "sub": "K4-编译诊断与定位"
+    },
+    {
+      "name": "BUILTINS",
+      "start": 673,
+      "end": 714,
+      "eff": 41,
+      "layer": "G",
+      "sub": "G2-注册表与元数据"
+    },
+    {
+      "name": "BUILTIN_DOC",
+      "start": 717,
+      "end": 758,
+      "eff": 41,
+      "layer": "G",
+      "sub": "G2-注册表与元数据"
+    },
+    {
+      "name": "KEYWORDS_SORTED",
+      "start": 797,
+      "end": 797,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "KW_SET",
+      "start": 798,
+      "end": 798,
+      "eff": 1,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "_TYPEWORD_ARG",
+      "start": 803,
+      "end": 806,
+      "eff": 4,
+      "layer": "G",
+      "sub": "G4-入口与语言数据表"
+    },
+    {
+      "name": "ZHC_WASM_SHIM",
+      "start": 823,
+      "end": 1189,
+      "eff": 279,
+      "layer": "R",
+      "sub": "R2-wasm目标垫片"
+    },
+    {
+      "name": "ZHC_RUNTIME",
+      "start": 1192,
+      "end": 2688,
+      "eff": 1393,
+      "layer": "R",
+      "sub": "R1-C运行时文本"
+    }
+  ]
+}

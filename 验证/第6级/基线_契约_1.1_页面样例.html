@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基线样例</title>
+<style>:root{--fg:#1b1f24;--bg:#ffffff;--line:#e3e6ea;--head:#f5f7fa;--accent:#2b6cb0}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;font:15px/1.6 "Microsoft YaHei",system-ui,sans-serif;color:var(--fg);background:var(--bg)}
+h1{font-size:20px;margin:0 0 16px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:6px;min-width:220px;font:inherit}
+button{padding:7px 12px;border:1px solid var(--line);background:var(--head);border-radius:6px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{background:var(--head);cursor:pointer;user-select:none;white-space:nowrap}
+th:hover{color:var(--accent)}
+tbody tr:hover{background:#fafbfc}
+.meta{color:#6b7280;font-size:13px}
+@media (max-width:640px){body{padding:12px}th,td{padding:6px}}</style>
+</head>
+<body>
+<h1>基线样例</h1>
+<div class="bar">
+<input id="q" type="search" placeholder="搜索…">
+<select id="psize" hidden><option>20</option></select>
+<button id="prev">上一页</button><button id="next">下一页</button>
+<span class="meta" id="info"></span>
+</div>
+<table>
+<thead><tr><th data-col="0" title="点击排序">部门</th><th data-col="1" title="点击排序">人数</th><th data-col="2" title="点击排序">金额</th><th data-col="3" title="点击排序">日期</th></tr></thead>
+<tbody id="tbody"><noscript><tr><td>研发</td><td>12</td><td>3450.5</td><td>2026-01-05</td></tr><tr><td>市场</td><td>7</td><td>1200</td><td>2026-02-11</td></tr><tr><td>研发</td><td>5</td><td>890</td><td>2026-03-02</td></tr><tr><td>运维</td><td></td><td>0</td><td>2026-04-09</td></tr></noscript></tbody>
+</table>
+<script>window.__ZHC_ROWS__=[["研发", 12, 3450.5, "2026-01-05"], ["市场", 7, 1200, "2026-02-11"], ["研发", 5, 890, "2026-03-02"], ["运维", null, 0, "2026-04-09"]];</script>
+<script>(function(){
+  var rows=[], view=[], page=1, sortKey=-1, sortAsc=true;
+  var tbody=document.getElementById('tbody'), q=document.getElementById('q');
+  var info=document.getElementById('info'), prev=document.getElementById('prev'),
+      next=document.getElementById('next'), size=parseInt(document.getElementById('psize').value,10);
+  function render(){
+    var frag=document.createDocumentFragment(), s=(page-1)*size, e=Math.min(s+size,view.length);
+    for(var i=s;i<e;i++){
+      var tr=document.createElement('tr');
+      for(var j=0;j<rows[0].length;j++){
+        var td=document.createElement('td');
+        td.textContent=(view[i][j]===null||view[i][j]===undefined)?'':String(view[i][j]);
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    tbody.innerHTML=''; tbody.appendChild(frag);
+    info.textContent='共 '+view.length+' 行 · 第 '+page+' / '+Math.max(1,Math.ceil(view.length/size))+' 页';
+    prev.disabled=(page<=1); next.disabled=(e>=view.length);
+  }
+  function filter(){
+    var k=(q.value||'').toLowerCase();
+    view=k?rows.filter(function(r){return r.join(' ').toLowerCase().indexOf(k)>=0;}):rows.slice();
+    page=1; render();
+  }
+  q.addEventListener('input', filter);
+  prev.addEventListener('click', function(){ if(page>1){page--;render();} });
+  next.addEventListener('click', function(){ if(page*size<view.length){page++;render();} });
+  Array.prototype.forEach.call(document.querySelectorAll('th[data-col]'), function(th){
+    th.addEventListener('click', function(){
+      var c=parseInt(th.getAttribute('data-col'),10);
+      if(sortKey===c){ sortAsc=!sortAsc; } else { sortKey=c; sortAsc=true; }
+      var dir=sortAsc?1:-1;
+      view.sort(function(a,b){
+        var x=a[c], y=b[c], nx=parseFloat(x), ny=parseFloat(y);
+        if(!isNaN(nx)&&!isNaN(ny)) return (nx-ny)*dir;
+        return String(x).localeCompare(String(y),'zh')*dir;
+      });
+      page=1; render();
+    });
+  });
+  rows=window.__ZHC_ROWS__||[]; view=rows.slice(); render();
+})();</script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+# -*- coding: utf-8 -*-
+"""
+ZHC Skill 分发包 · 可复现打包器
+=================================
+用途：替代历次散落在 temp 的临时打包脚本，纳入治理域，保证产物确定性可复现。
+
+设计要点
+--------
+1. 白名单制：只收 source 目录下递归的文件，且必须通过 EXCLUDE 规则过滤，
+   打包前若命中任一排除项即中止（不静默跳过），防止 .bak / __pycache__ / .pyc 进包。
+2. 确定性：所有条目统一固定时间戳 FIXED_DT、统一权限位 0o600、
+   统一 ZIP_DEFLATED level=9、按路径排序写入 → 同一源内容必得同一 SHA256。
+3. 自证：产出后打印字节数、条目数、SHA256 与包内内核 zhc.py 的 SHA256，
+   供 说明.md 第五节指纹表与 推理/冻结/清单.json 台账直接引用。
+
+用法
+----
+    python -X utf8 方案/工具/打包_skill包.py --version 1.0.6
+    python -X utf8 方案/工具/打包_skill包.py --version 1.0.6 --verify-only
+"""
+import argparse
+import hashlib
+import io
+import os
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ZH = os.path.abspath(os.path.join(HERE, "..", ".."))
+SRC_ROOT = os.path.join(ZH, "分发", "skill")
+OUT_DIR = os.path.join(ZH, "分发")
+
+# 两套身份：目录名 → 包名
+PACKAGES = ["laomeng-zhc", "laomeng-zhc-agent"]
+
+# 确定性参数：一经发布不得随意变更，变更需登记受控演进单
+FIXED_DT = (2026, 11, 11, 20, 0, 0)
+FILE_ATTR = 0o600 << 16
+EXCLUDE_SUFFIX = (".bak", ".pyc", ".pyo", ".DS_Store", ".swp", ".tmp")
+EXCLUDE_DIR = {"__pycache__", ".git", "node_modules", ".idea", ".vscode"}
+
+# 期望条目数（防漏件/多件），随版本发布更新
+EXPECT_COUNT = {"laomeng-zhc": 26, "laomeng-zhc-agent": 30}
+
+
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest().upper()
+
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest().upper()
+
+
+def collect(pkg):
+    """收集白名单文件；命中排除项直接报错中止"""
+    base = os.path.join(SRC_ROOT, pkg)
+    if not os.path.isdir(base):
+        raise SystemExit("[FATAL] 源目录不存在: %s" % base)
+    files, dirty = [], []
+    for root, dirs, names in os.walk(base):
+        for d in list(dirs):
+            if d in EXCLUDE_DIR:
+                dirty.append(os.path.join(root, d))
+        dirs[:] = [d for d in dirs if d not in EXCLUDE_DIR]
+        for n in names:
+            full = os.path.join(root, n)
+            rel = os.path.relpath(full, base).replace("\\", "/")
+            if n.endswith(EXCLUDE_SUFFIX) or n.startswith("."):
+                dirty.append(rel)
+            else:
+                files.append((rel, full))
+    if dirty:
+        raise SystemExit(
+            "[FATAL] 源目录含禁止入包项，请先清理再打包:\n  " + "\n  ".join(dirty)
+        )
+    files.sort(key=lambda x: x[0])
+    return files
+
+
+def build(pkg, version):
+    files = collect(pkg)
+    exp = EXPECT_COUNT.get(pkg)
+    if exp is not None and len(files) != exp:
+        raise SystemExit(
+            "[FATAL] %s 条目数 %d 与期望 %d 不符，拒绝打包" % (pkg, len(files), exp)
+        )
+    out = os.path.join(OUT_DIR, "%s-%s.zip" % (pkg, version))
+    if os.path.exists(out):
+        raise SystemExit("[FATAL] 目标已存在，同号不复用: %s" % out)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for rel, full in files:
+            zi = zipfile.ZipInfo(filename="%s/%s" % (pkg, rel), date_time=FIXED_DT)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = FILE_ATTR
+            zi.create_system = 0
+            with open(full, "rb") as f:
+                z.writestr(zi, f.read())
+    data = buf.getvalue()
+    with open(out, "wb") as f:
+        f.write(data)
+    return out, data, files
+
+
+def report(pkg, out, data, files):
+    print("  %s" % os.path.basename(out))
+    print("    字节数   %d" % len(data))
+    print("    条目数   %d" % len(files))
+    print("    SHA256   %s" % sha256_bytes(data))
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        bad = [i.filename for i in z.infolist()
+               if i.filename.endswith(EXCLUDE_SUFFIX) or "__pycache__" in i.filename]
+        if bad:
+            raise SystemExit("[FATAL] 包内检出禁止项: %s" % bad)
+        dt = {i.date_time for i in z.infolist()}
+        attr = {i.external_attr for i in z.infolist()}
+        print("    时间戳   统一=%s %s" % (len(dt) == 1, dt.pop() if len(dt) == 1 else dt))
+        print("    权限位   统一=%s" % (len(attr) == 1))
+        for name in ("scripts/zhc.py", "scripts/zhc_lsp.py"):
+            key = "%s/%s" % (pkg, name)
+            if key in z.namelist():
+                print("    包内 %-22s %7d B  %s"
+                      % (name, z.getinfo(key).file_size, sha256_bytes(z.read(key))))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="ZHC Skill 分发包可复现打包器")
+    ap.add_argument("--version", required=True, help="目标版本号，如 1.0.6")
+    ap.add_argument("--verify-only", action="store_true", help="只核源目录与条目数，不产包")
+    a = ap.parse_args()
+
+    print("== ZHC Skill 分发包打包 · 版本 %s" % a.version)
+    print("   源   %s" % SRC_ROOT)
+    print("   出   %s" % OUT_DIR)
+    print("   固定时间戳 %s / 权限位 0o600 / DEFLATE level 9" % (FIXED_DT,))
+    print()
+
+    if a.verify_only:
+        for pkg in PACKAGES:
+            files = collect(pkg)
+            exp = EXPECT_COUNT.get(pkg)
+            flag = "OK" if exp is None or len(files) == exp else "MISMATCH"
+            print("  %-20s 条目 %2d / 期望 %s  [%s]" % (pkg, len(files), exp, flag))
+        return 0
+
+    outs = []
+    for pkg in PACKAGES:
+        out, data, files = build(pkg, a.version)
+        report(pkg, out, data, files)
+        outs.append(out)
+        print()
+
+    print("== 完成，共 %d 包" % len(outs))
+    for o in outs:
+        print("   %s" % o)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

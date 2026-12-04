@@ -1,0 +1,121 @@
+{
+ "口径版本": "L3-PROTO-1.0",
+ "时刻": "2026-11-09 03:38:20",
+ "判定": "PASS",
+ "耗时秒": 14.5,
+ "样本数": 1294,
+ "悬停上限": 3,
+ "结构判据": {
+  "诊断必填": [
+   "data",
+   "message",
+   "range",
+   "severity",
+   "source"
+  ],
+  "诊断可选": [
+   "code",
+   "codeDescription",
+   "relatedInformation",
+   "tags"
+  ],
+  "诊断data键": [
+   "列",
+   "实际",
+   "期望",
+   "码",
+   "类别",
+   "行",
+   "裁切"
+  ],
+  "补全顶层必填": [
+   "isIncomplete",
+   "items"
+  ],
+  "补全项必填": [
+   "kind",
+   "label"
+  ],
+  "补全项白名单": [
+   "data",
+   "deprecated",
+   "detail",
+   "documentation",
+   "filterText",
+   "insertText",
+   "insertTextFormat",
+   "kind",
+   "label",
+   "preselect",
+   "sortText",
+   "textEdit"
+  ],
+  "补全kind值域": [
+   3,
+   6,
+   12,
+   14,
+   25
+  ],
+  "悬停kind值域": [
+   "markdown",
+   "plaintext"
+  ],
+  "符号必填": [
+   "kind",
+   "name"
+  ],
+  "符号白名单": [
+   "children",
+   "containerName",
+   "detail",
+   "kind",
+   "location",
+   "name",
+   "range",
+   "selectionRange",
+   "tags"
+  ],
+  "符号kind值域": [
+   12,
+   13
+  ]
+ },
+ "观测": {
+  "样本数": 1294,
+  "诊断条数": 721,
+  "补全项总数": 133745,
+  "补全kind分布": {
+   "12": 3882,
+   "14": 80228,
+   "25": 9058,
+   "3": 37526,
+   "6": 3051
+  },
+  "悬停探测": 3882,
+  "悬停命中": 1206,
+  "悬停kind分布": {
+   "markdown": 1206
+  },
+  "符号总数": 4597,
+  "符号kind分布": {
+   "12": 121,
+   "13": 4476
+  },
+  "诊断键签名": {
+   "code|data|message|range|severity|source": 721
+  },
+  "data键签名": {
+   "列|实际|期望|码|类别|行|裁切": 721
+  },
+  "补全label集大小": 424,
+  "补全label集SHA256": "ead7c00072f281b63b2752f718f6d21d93716f658e353a57320ca689f40a7d03",
+  "诊断键签名种类": 1,
+  "data键签名种类": 1,
+  "悬停命中率": 0.3107
+ },
+ "违规数": 0,
+ "违规": [],
+ "LSP脚本": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\编辑器\\zhc-lsp\\zhc_lsp.py",
+ "LSP脚本SHA256": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af"
+}

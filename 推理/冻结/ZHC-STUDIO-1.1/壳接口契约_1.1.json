@@ -1,0 +1,210 @@
+{
+  "契约族": "ZHC-STUDIO-1.1",
+  "契约版本": "1.1",
+  "对象": "壳（ZHC 桌面控制台 2.0）↔ 内核（zhc.py）接口面",
+  "继承": {
+    "基线": "ZHC-STUDIO-1.0",
+    "向前兼容": "1.0 三命令面 / CLI 调用面 / 中文回显约定 / 隔离约束 5 条 全部保留；1.1 只做增量",
+    "1.0 条目": "台账 ZHC-STUDIO-1.0 条目零删改，其快照/契约主件/配套件指纹经只读复核仍相符"
+  },
+  "不冻结": "壳本体 exe 二进制（重打即换指纹，只登记指纹，不触发契约复核）",
+  "壳": {
+    "crate": "zhc-studio",
+    "版本": "0.1.0",
+    "tauri": "2.12.5",
+    "tauri-build": "2.7.4",
+    "identifier": "cn.laomeng.zhc.studio",
+    "productName": "ZHC Studio",
+    "frontendDist": "ui",
+    "bundle_active": false
+  },
+  "CLI调用面": {
+    "命令行": [
+      "python",
+      "-X",
+      "utf8",
+      "<zhc.py>",
+      "<src.zc>",
+      "<flag>"
+    ],
+    "run_flag": "--run",
+    "check_flag": "--诊断",
+    "解释器可覆盖": "ZHC_PYTHON",
+    "内核可覆盖": [
+      "ZHC_BIN（指向 zhc.py 文件）",
+      "ZHC_HOME（指向其目录）"
+    ],
+    "回退定位": "exe 所在目录向上最多 6 级查找 zhc.py",
+    "工作目录": "每次调用独立目录 <ZHC_STUDIO_DIR 或系统临时目录>/<tag>_<pid>_<纳秒>_<序号>",
+    "回收": "调用后整目录删除（cl 产出的 .c/.exe 一并回收）",
+    "隔离": "只经子进程调用，不 import 内核、不读冻结快照"
+  },
+  "命令面": {
+    "zhc_run": {
+      "参数": "source: String",
+      "返回": "Result<RunOutcome, String>"
+    },
+    "zhc_check": {
+      "参数": "source: String",
+      "返回": "Result<RunOutcome, String>"
+    },
+    "zhc_fs_list": {
+      "参数": "dir: Option<String>",
+      "返回": "Result<serde_json::Value, String>"
+    },
+    "zhc_fs_read": {
+      "参数": "path: String",
+      "返回": "Result<serde_json::Value, String>"
+    },
+    "zhc_fs_write": {
+      "参数": "path: String, content: String",
+      "返回": "Result<serde_json::Value, String>"
+    },
+    "zhc_env": {
+      "参数": "",
+      "返回": "serde_json::Value"
+    },
+    "zhc_build": {
+      "参数": "source: String,\n    target: String,\n    out_dir: Option<String>,\n    out_name: Option<String>,",
+      "返回": "Result<BuildOutcome, String>"
+    },
+    "zhc_call": {
+      "参数": "source: String, flag: String",
+      "返回": "Result<RunOutcome, String>"
+    },
+    "zhc_version": {
+      "参数": "",
+      "返回": "Result<serde_json::Value, String>"
+    },
+    "zhc_bridge_call": {
+      "参数": "module: String,\n    method: String,\n    params: Option<serde_json::Value>,",
+      "返回": "Result<serde_json::Value, String>"
+    },
+    "zhc_reveal": {
+      "参数": "path: String",
+      "返回": "Result<serde_json::Value, String>"
+    }
+  },
+  "登记表": "zhc_run,             zhc_check,             zhc_env,             zhc_fs_list,             zhc_fs_read,             zhc_fs_write,             zhc_build,             zhc_call,             zhc_version,             zhc_reveal,             zhc_bridge_call",
+  "白名单通道": {
+    "调用点": "zhc_call(source, flag)",
+    "校验": "is_safe_flag(flag) 不通过即 Err（前端不得拼接任意命令行）",
+    "允许标志": [
+      "--api",
+      "--emit-c",
+      "--run",
+      "--关于",
+      "--版本",
+      "--诊断",
+      "--调试"
+    ],
+    "转换目标": [
+      "wasm32-unknown-unknown",
+      "wasm32-wasi",
+      "x86-64"
+    ],
+    "产物命名": "sanitize_name 仅保留 alnum / _ / - / .，其余转 _"
+  },
+  "回显结构": {
+    "RunOutcome": [
+      "ok",
+      "code",
+      "stdout",
+      "stderr",
+      "zhc"
+    ],
+    "BuildOutcome": [
+      "ok",
+      "code",
+      "target",
+      "artifact",
+      "name",
+      "bytes",
+      "sha256",
+      "stdout",
+      "stderr",
+      "zhc"
+    ],
+    "ok": "进程退出码是否为 0",
+    "code": "退出码原值（Some(i32) / None）",
+    "stdout": "UTF-8 无损解码后的标准输出",
+    "stderr": "UTF-8 无损解码后的标准错误",
+    "zhc": "本次实际调用的 zhc.py 绝对路径"
+  },
+  "中文回显约定": {
+    "成功": "直传内核中文 stdout（如「你好，老孟」「[编译成功]」「结果：7」）",
+    "错误": "直传中文错误码行（如 [E013]、[E208]），壳不做二次翻译",
+    "诊断": "--诊断 输出 JSON 两态：正常 {\"ok\": true, \"消息\": \"\"}；异常含 \"码\": \"E013\""
+  },
+  "隔离约束": [
+    "不得 use/mod/include 内核源码，不得 pyo3/cpython 直连",
+    "可执行代码内不得出现冻结快照路径或冻结字样",
+    "不得出现 unsafe 块",
+    "不得写死盘符绝对路径",
+    "capabilities 目录零能力声明（不授予 fs/shell 等插件权限面）"
+  ],
+  "前端面": {
+    "文件清单": {
+      "index.html": {
+        "字节": 24182,
+        "SHA256": "55ddbe2caaea545ff930d0b22570b9da067b7f64c5c1ed11e22cfb8d3d90248f"
+      },
+      "app-ui.js": {
+        "字节": 68132,
+        "SHA256": "d439ed4cd1676e67430b91e35f284e21f60ad82e10c309751133e027fc127bf4"
+      },
+      "app.js": {
+        "字节": 33526,
+        "SHA256": "0bd99fc94d3b66d19712a01668f6a246d5121200f7ab34356ab5a45a7f31f250"
+      },
+      "lang.js": {
+        "字节": 16857,
+        "SHA256": "c20642f7efbad3284aa1fe603a8fe371829d0fb6851d2b87dea8d9c073f8f68f"
+      },
+      "style.css": {
+        "字节": 36966,
+        "SHA256": "6a95d2aca72ac2ece4e8c588291320cf5350c86569adea1163524c549481ed80"
+      }
+    },
+    "索引引用": [
+      "app-ui.js",
+      "app.js",
+      "lang.js",
+      "style.css"
+    ],
+    "锚点集": [
+      "id=\"code\"",
+      "id=\"out\"",
+      "id=\"btnRunTop\"",
+      "id=\"btnCheckTop\"",
+      "id=\"btnClearOut\"",
+      "id=\"btnCopyOut\"",
+      "id=\"btnBuild\"",
+      "id=\"emptySample\"",
+      "id=\"modalClose\"",
+      "id=\"sbEngine\""
+    ],
+    "id 总数": 133,
+    "command绑定": [
+      "zhc_bridge",
+      "zhc_bridge_call",
+      "zhc_build",
+      "zhc_call",
+      "zhc_fs_list",
+      "zhc_fs_read",
+      "zhc_fs_write",
+      "zhc_reveal",
+      "zhc_version"
+    ],
+    "运行通道": "Z.call('zhc_call', {source, flag:'--run'})",
+    "诊断通道": "Z.call('zhc_call', {source, flag:'--诊断'})",
+    "清空通道": "btnClearOut 直点 + 输出区文本置空",
+    "运行前检查": "window.__TAURI__.core.invoke 缺失即提示须用 cargo build 产物启动"
+  },
+  "门禁判据迁移": {
+    "C3 1.0 口径": "index.html 单文件 7 锚点：id=code / id=out / id=btnRun / id=btnCheck / 'zhc_run' / 'zhc_check' / invoke(",
+    "C3 1.1 口径": "五文件在库非空 + 索引引用齐备 + 2.0 锚点 10 项 + zhc_call 白名单通道（zhc_call / --run / --诊断）",
+    "迁移理由": "2.0 界面换代后旧锚点物理不存在，属断言口径过期而非功能回归；口径只认 2.0 可观测事实"
+  },
+  "反射时刻": "2026-11-28 15:04:52"
+}

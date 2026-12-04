@@ -1,0 +1,116 @@
+{
+  "冻结项": "ZHC-STUDIO-1.0",
+  "冻结对象": "壳↔内核接口面（三命令面 / CLI 调用面 / 中文回显约定 / 隔离约束 / 前端锚点）；壳本体 exe 不冻结，仅登记发布件指纹",
+  "冻结时刻": "2026-11-13 10:11:33",
+  "契约版本": "1.0",
+  "只增不改": true,
+  "快照目录": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0",
+  "契约件": {
+    "壳接口契约_1.0.json": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\壳接口契约_1.0.json",
+      "SHA256": "dae713ac932c4b5193e71c79e34cfd6d16e912416824306883650416807d5d5d",
+      "字节": 3100,
+      "行数": 98,
+      "来源": "由 方案\\工具\\冻结_ZHC-STUDIO-1.0.py 从源码反射生成"
+    },
+    "main.rs": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\main.rs",
+      "SHA256": "b9e8e4f4633c2e6a9af05091bde05fc58ba330d19f5d1a8d0be9083174b37087",
+      "字节": 7402,
+      "行数": 195,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\src\\main.rs"
+    },
+    "index.html": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\index.html",
+      "SHA256": "a2a64e081f767462b4f356e348c3574e8d9b97ba4d44f7ec267d545af170837c",
+      "字节": 5230,
+      "行数": 125,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\ui\\index.html"
+    },
+    "tauri.conf.json": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\tauri.conf.json",
+      "SHA256": "c0130bd7dcc3b354f3ffd185d2835aa12a0414c0ecafa1e1049c0be06cd6f420",
+      "字节": 559,
+      "行数": 30,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\tauri.conf.json"
+    },
+    "Cargo.toml": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\Cargo.toml",
+      "SHA256": "dcbfbaddff3b5931b48a47d6ecdf630c2947e9d2bfe1b220086f45d792316fff",
+      "字节": 420,
+      "行数": 21,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\Cargo.toml"
+    },
+    "Cargo.lock": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\Cargo.lock",
+      "SHA256": "8b86c1b8b60af564d012199f1462b266e8ca530e741c0ced2b245ab65150ae73",
+      "字节": 107820,
+      "行数": 4451,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\Cargo.lock"
+    },
+    "capabilities_README.md": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\capabilities_README.md",
+      "SHA256": "55c9f01d65f6c25e558330ad685e676b8754cf984bd3b13fdda2e4b9ee9270cb",
+      "字节": 1603,
+      "行数": 26,
+      "来源": "D:\\DevEnv\\zhc\\桌面壳\\capabilities\\README.md"
+    }
+  },
+  "配套件": {
+    "门禁_4.4_桌面壳.py": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\门禁_4.4_桌面壳.py",
+      "SHA256": "66d38f25b445eff5ec14d1a85b5e10d06c9d7d060f4489823eb5daeaff5391b8",
+      "字节": 13510
+    },
+    "门禁_4.4_桌面壳_全量.json": {
+      "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-STUDIO-1.0\\门禁_4.4_桌面壳_全量.json",
+      "SHA256": "ccbc8c677a1ea40c4ad0c84478f8901719e4e528716b38f02eeb6db8e8cf3f89",
+      "字节": 4522
+    }
+  },
+  "基线指纹": {
+    "壳 exe": {
+      "文件": "D:\\DevEnv\\zhc\\zhc-studio.exe",
+      "字节": 5881344,
+      "SHA256": "675387631424eb6acde0a8d236921d07d4e03b7593286a835462e953d6668fd8",
+      "说明": "exe 属可重打产物，指纹仅作留痕；换指纹不触发契约复核，接口面变更才触发"
+    },
+    "内核": {
+      "同源于": "推理\\冻结\\ZHC-LANG-1.8\\zhc_基线_2.2.py",
+      "SHA256": "ea7ec452f3883736f6ceecb5ddb77edbb3674af8cb3dfb4c3dbadcf81192fa03",
+      "说明": "壳不绑定内核字节，只绑定 CLI 面；内核升版须复跑门禁 4.4 B 组"
+    }
+  },
+  "验收": {
+    "门禁 4.4": {
+      "断言": 21,
+      "PASS": 21,
+      "FAIL": 0,
+      "SKIP": 0,
+      "结论": "通过",
+      "EXIT": 0,
+      "报告": "D:\\DevEnv\\zhc\\方案\\门禁数据\\门禁_4.4_桌面壳.json",
+      "耗时": "2026-11-13 10:02:03"
+    },
+    "命令": "python 方案\\工具\\门禁_4.4_桌面壳.py（全量，含 cargo test 4 条）",
+    "回归耗时": "全量约 142s（cargo test 冷启动），静态产物体部分约 1s"
+  },
+  "门禁判定": {
+    "A 组 隔离与最小权限": "8 条静态断言（不耦合内核 / 只经 CLI / 不碰冻结快照 / 精确锁版 / 零授权 / 不打包 / 无 unsafe / 无绝对路径）",
+    "B 组 内核通道行为一致": "cargo test 四条用例本体实跑（定位内核 / 成功中文直传 / 错误码 E013 直传 / 诊断 JSON 两态）+ 整体 EXIT + 独立工作目录回收",
+    "C 组 产物体一致": "crate 版本 == tauri.conf 版本、exe 在库且指纹可核、前端 7 锚点、capabilities 零授权说明",
+    "D 组 SKIP 纪律": "工具链缺失必须 EXIT=2 + 结论 SKIP_工具链缺失，禁止静默放行"
+  },
+  "已知局限": [
+    "B 组依赖 cargo 工具链；缺失时门禁按纪律 SKIP（EXIT=2），不以静态断言冒充行为一致",
+    "壳的 GUI 层（WebView2 内的实际点击）未纳入自动化，只验 command 本体；GUI 点验仍按 方案\\Tauri2_壳三命令验证_1.0.md 人工执行",
+    "exe 指纹随重打变化，故只登记不比对；据此无法发现『接口未变但被重打』这类无害变更"
+  ],
+  "遗留缺陷登记": [
+    "键位：VS Code 侧 ctrl+alt+r / ctrl+alt+shift+r 实测被吞（ZHC-LSP-1.0 期登记 D2），与壳无关",
+    "壳无文件打开/保存能力（只接受前端文本框内容），属设计取舍，非缺陷"
+  ],
+  "回退口径": "壳与内核无字节耦合，回退只需换回上一版 exe；接口面若需变更，须先立 ZHC-STUDIO-1.1 契约并复跑门禁 4.4 三组，旧 1.0 条目零删改",
+  "状态": "已冻结",
+  "架构自检_冻结后": "已复跑通过：13/13 PASS，WARN 0 / FAIL 0，EXIT=0（2026-11-13）；C02 档案 14 份、核对 72 件、不符 0（本条 9 件全部纳入）；C08 在册 22 条，含 ZHC-STUDIO-1.0(快照+契约主件+配套2)，指纹逐件相符；C12 分发包口径未受影响"
+}

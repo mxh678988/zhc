@@ -1,0 +1,7 @@
+定义 text 为 文本 "Hello, World!"
+定义 content 为 文本 转文本(文本长度(text))
+写行("text_length.txt", content)
+
+定义 length 为 整数 读文件("text_length.txt")
+输出 "原始文本 'Hello, World!' 的长度是 ", 文本长度(text), "；已保存到文件中的长度是 ", length
+输出 content

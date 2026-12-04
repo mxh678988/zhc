@@ -1,0 +1,9 @@
+# 计算系统启动至今经过的毫秒数
+定义 startTick 为 整数 0
+当 startTick == 0 则
+    设 startTick 为 外部 GetTickCount64()
+结束
+
+定义 elapsedTick 为 整数 0
+设 elapsedTick 为 外部 GetTickCount64()
+返回 elapsedTick - startTick

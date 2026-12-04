@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZHC Studio · 老孟中文编程</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ 图标精灵 ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-files" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
+    </g>
+    <g id="i-folder" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+    </g>
+    <g id="i-folder-open" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 14l1.5-4.5A2 2 0 0 1 9.4 8H21a1 1 0 0 1 .96 1.28L20 16a2 2 0 0 1-1.92 1.45H4.08"/>
+      <path d="M2 16V5a2 2 0 0 1 2-2h5l2 3h7"/>
+    </g>
+    <g id="i-search" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </g>
+    <g id="i-warn" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+    </g>
+    <g id="i-bot" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="8" width="18" height="12" rx="3"/><circle cx="8.5" cy="14" r="1.4"/><circle cx="15.5" cy="14" r="1.4"/>
+      <path d="M12 8V4"/><circle cx="12" cy="3" r="1.2"/>
+    </g>
+    <g id="i-box" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+      <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
+    </g>
+    <g id="i-help" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+    </g>
+    <g id="i-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4.2"/>
+      <path d="M12 1.6v2.2M12 20.2v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M1.6 12h2.2M20.2 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>
+    </g>
+    <g id="i-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </g>
+    <g id="i-play" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="6 3.5 20 12 6 20.5 6 3.5"/>
+    </g>
+    <g id="i-check" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="20 6 9 17 4 12"/>
+    </g>
+    <g id="i-hammer" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.7 6.3a4.5 4.5 0 0 0 6 6L11 22l-4-4 9.7-9.7z"/><path d="M3 3l3.5 3.5"/>
+    </g>
+    <g id="i-save" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+      <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+    </g>
+    <g id="i-x" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+    </g>
+    <g id="i-chev-r" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="9 18 15 12 9 6"/>
+    </g>
+    <g id="i-chev-d" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6 9 12 15 18 9"/>
+    </g>
+    <g id="i-chev-u" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="18 15 12 9 6 15"/>
+    </g>
+    <g id="i-trash" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+      <path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+    </g>
+    <g id="i-refresh" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+      <path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>
+    </g>
+    <g id="i-external" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/>
+      <line x1="10" y1="14" x2="21" y2="3"/>
+    </g>
+    <g id="i-plus" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+    </g>
+    <g id="i-terminal" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+    </g>
+    <g id="i-zap" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+    </g>
+    <g id="i-book" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+    </g>
+    <g id="i-info" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+    </g>
+    <g id="i-cpu" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+      <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>
+    </g>
+    <g id="i-send" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+    </g>
+    <g id="i-sparkle" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2.5l2.1 5.6 5.6 2.1-5.6 2.1L12 17.9l-2.1-5.6L4.3 10.2l5.6-2.1z"/>
+      <path d="M19 15.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/>
+    </g>
+    <g id="i-code" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+    </g>
+    <g id="i-file-plus" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
+      <line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/>
+    </g>
+    <g id="i-list" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+      <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+    </g>
+    <g id="i-time" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>
+    </g>
+    <g id="i-copy" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+    </g>
+  </defs>
+</svg>
+
+<div id="app">
+
+  <!-- ============ 标题栏 ============ -->
+  <header class="titlebar">
+    <div class="brand">
+      <div class="brand-mark"><span>中</span></div>
+      <div class="brand-text">
+        <b>ZHC Studio</b>
+        <i>老孟中文编程</i>
+      </div>
+    </div>
+    <nav class="menubar" id="menubar"></nav>
+    <div class="titlebar-right">
+      <span class="engine-dot" id="engineDot"><i></i><span id="engineText">检测中</span></span>
+      <button class="icon-btn" id="btnTheme" title="切换主题 (Ctrl+K T)"></button>
+      <button class="pill-btn" id="btnCheckTop" title="诊断 (Ctrl+Shift+B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg>
+        诊断
+      </button>
+      <button class="pill-btn primary" id="btnRunTop" title="编译并运行 (Ctrl+Enter)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-play"/></svg>
+        运行
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ 主体 ============ -->
+  <div class="body" id="body">
+
+    <nav class="activitybar" id="activitybar">
+      <button class="act-btn active" data-panel="explorer" title="资源管理器 (Ctrl+B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-files"/></svg>
+      </button>
+      <button class="act-btn" data-panel="search" title="查找 (Ctrl+Shift+F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
+      </button>
+      <button class="act-btn" data-panel="problems" title="问题 (Ctrl+Shift+M)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-warn"/></svg>
+        <span class="act-badge hidden" id="probBadge">0</span>
+      </button>
+      <button class="act-btn" data-panel="agent" title="智能体 (Ctrl+J)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bot"/></svg>
+      </button>
+      <button class="act-btn" data-panel="convert" title="转换中心 (Ctrl+Shift+T)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-box"/></svg>
+      </button>
+      <div class="act-spacer"></div>
+      <button class="act-btn" id="btnHelp" title="帮助与手册 (F1)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-help"/></svg>
+      </button>
+    </nav>
+
+    <aside class="sidebar" id="sidebar">
+
+      <!-- 资源管理器 -->
+      <section class="panel active" id="panel-explorer">
+        <div class="side-head">
+          <h2>资源管理器</h2>
+          <div class="side-actions">
+            <button class="icon-btn" id="btnNewFile" title="新建文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-plus"/></svg></button>
+            <button class="icon-btn" id="btnOpenFolder" title="打开文件夹"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder-open"/></svg></button>
+            <button class="icon-btn" id="btnRefreshTree" title="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+        <div class="pane-title">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder"/></svg>
+          <span class="crumb-inline" id="treeRoot">未打开文件夹</span>
+        </div>
+        <div class="tree" id="tree"></div>
+      </section>
+
+      <!-- 查找 -->
+      <section class="panel" id="panel-search">
+        <div class="side-head">
+          <h2>查找</h2>
+        </div>
+        <div class="conv-body" style="padding:10px">
+          <div class="field">
+            <label>关键词</label>
+            <input id="gSearchInput" placeholder="中文关键字 / 标识符…">
+          </div>
+          <div class="field">
+            <label>范围</label>
+            <select id="gSearchScope">
+              <option value="file">当前打开文件</option>
+              <option value="dir">当前文件夹（递归，限 300 文件）</option>
+            </select>
+          </div>
+          <button class="pill-btn" id="gSearchGo" style="justify-content:center">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
+            开始查找
+          </button>
+          <div class="prob-list" id="gSearchResult" style="max-height:340px"></div>
+        </div>
+      </section>
+
+      <!-- 问题 -->
+      <section class="panel" id="panel-problems">
+        <div class="side-head">
+          <h2>问题</h2>
+          <div class="side-actions">
+            <button class="icon-btn" id="btnClearProb" title="清空"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+        <div class="prob-list" id="probListSide"></div>
+      </section>
+
+      <!-- 智能体 -->
+      <section class="panel" id="panel-agent">
+        <div class="side-head">
+          <h2>ZHC 智能体</h2>
+          <div class="side-actions">
+            <button class="icon-btn" id="btnAgentClear" title="清空会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+        <div class="agent-wrap">
+          <div class="agent-log" id="agentLog"></div>
+          <div class="quick-chips" id="agentChips"></div>
+          <div class="agent-input">
+            <textarea id="agentInput" placeholder="对智能体说：诊断一下 / 解释选中代码 / 生成一个求素数程序 / 为什么报 E011"></textarea>
+            <div class="row">
+              <span class="hint">Enter 发送 · Shift+Enter 换行</span>
+              <button class="send-btn" id="btnAgentSend">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-send"/></svg>
+                发送
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 转换中心 -->
+      <section class="panel" id="panel-convert">
+        <div class="side-head">
+          <h2>转换中心</h2>
+        </div>
+        <div class="conv-body">
+          <div class="field">
+            <label>转换目标</label>
+            <div class="target-grid" id="targetGrid"></div>
+          </div>
+          <div class="field">
+            <label>产物文件名</label>
+            <input id="convName" placeholder="main">
+          </div>
+          <div class="field">
+            <label>产物目录</label>
+            <div style="display:flex;gap:6px">
+              <input id="convDir" placeholder="与源文件同目录" style="flex:1">
+              <button class="icon-btn" id="btnPickConvDir" title="选择目录" style="height:30px;border:1px solid var(--line);border-radius:6px;width:32px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder-open"/></svg>
+              </button>
+            </div>
+          </div>
+          <button class="pill-btn primary" id="btnBuild" style="justify-content:center;height:32px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-hammer"/></svg>
+            开始转换
+          </button>
+          <div class="conv-result" id="convResult"></div>
+          <div class="field">
+            <label>本次会话产物</label>
+            <div id="artifactList2" style="display:flex;flex-direction:column;gap:4px"></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 编辑区 -->
+    <main class="editor-area">
+      <div class="tabbar">
+        <div class="tabs" id="tabs"></div>
+        <div class="tab-tools">
+          <button class="icon-btn" id="btnNewTab" title="新建 (Ctrl+N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg></button>
+          <button class="icon-btn" id="btnOpenTab" title="打开 (Ctrl+O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder-open"/></svg></button>
+          <button class="icon-btn" id="btnSaveTab" title="保存 (Ctrl+S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-save"/></svg></button>
+        </div>
+      </div>
+
+      <div class="breadcrumb" id="crumb">
+        <span class="cur">未打开文件</span>
+        <span class="spacer"></span>
+        <span class="lang-chip">ZHC</span>
+      </div>
+
+      <div class="editor-wrap">
+        <div class="gutter" id="gutter"><div class="gl">1</div></div>
+        <div class="code-host">
+          <div class="line-hl" id="lineHl"></div>
+          <pre class="hl-layer" id="hl" aria-hidden="true"></pre>
+          <textarea id="code" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off"></textarea>
+
+          <div class="findbar" id="findbar">
+            <input id="findInput" placeholder="查找">
+            <span class="cnt" id="findCnt">0/0</span>
+            <button class="icon-btn" id="findPrev" title="上一个"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-u"/></svg></button>
+            <button class="icon-btn" id="findNext" title="下一个"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-d"/></svg></button>
+            <input id="replaceInput" placeholder="替换为">
+            <button class="mini-btn" id="replaceOne">替换</button>
+            <button class="mini-btn" id="replaceAll">全部</button>
+            <button class="icon-btn" id="findClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg></button>
+          </div>
+
+          <div class="empty-state show" id="emptyState">
+            <div class="logo">中</div>
+            <h3>ZHC Studio · 老孟中文编程</h3>
+            <p>纯中文编程 · 三目标转换 · 内置智能体<br>Ctrl+Shift+P 打开命令面板</p>
+            <div class="quick">
+              <button class="pill-btn" id="emptyNewFile">新建文件</button>
+              <button class="pill-btn" id="emptyOpenFile">打开文件</button>
+              <button class="pill-btn primary" id="emptySample">载入示例</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="dock" id="dock">
+        <div class="dock-head">
+          <button class="dock-tab active" data-dock="output">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-terminal"/></svg>
+            输出
+          </button>
+          <button class="dock-tab" data-dock="problems">问题 <span class="num zero" id="probCount">0</span></button>
+          <button class="dock-tab" data-dock="artifacts">产物 <span class="num zero" id="artCount">0</span></button>
+          <div class="dock-tools">
+            <button class="icon-btn" id="btnClearOut" title="清空输出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg></button>
+            <button class="icon-btn" id="btnCopyOut" title="复制输出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg></button>
+            <button class="icon-btn" id="btnToggleDock" title="折叠/展开"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-d"/></svg></button>
+          </div>
+        </div>
+        <div class="dock-body">
+          <div class="dock-pane active" id="dock-output"><pre class="out" id="out" role="log" aria-label="输出内容" aria-live="polite"></pre></div>
+          <div class="dock-pane" id="dock-problems"><div class="prob-list" id="probListDock"></div></div>
+          <div class="dock-pane" id="dock-artifacts"><div id="artifactListDock"></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ 状态栏 ============ -->
+  <footer class="statusbar">
+    <span class="sb-item click" id="sbFile" title="当前文件">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-files"/></svg>
+      <span id="sbFileName">未命名.zc</span>
+    </span>
+    <span class="sb-item click" id="sbTarget" title="转换目标">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
+      <span id="sbTargetName">x86-64</span>
+    </span>
+    <span class="sb-item" id="sbCursor">行 1，列 1</span>
+    <span class="sb-item" id="sbSel">未选中</span>
+    <span class="spacer"></span>
+    <span class="sb-item" id="sbProblems">问题 0</span>
+    <span class="sb-item" id="sbChars">0 字</span>
+    <span class="sb-item">UTF-8</span>
+    <span class="sb-item click" id="sbEngine" title="内核版本">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-zap"/></svg>
+      <span id="sbEngineText">内核 --</span>
+    </span>
+    <span class="sb-item" id="sbState">就绪</span>
+  </footer>
+</div>
+
+<div class="popup" id="popup"></div>
+
+<div class="palette-mask" id="paletteMask">
+  <div class="palette">
+    <input id="paletteInput" placeholder="输入命令或功能名称…">
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <div class="modal-head">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder-open"/></svg>
+      <span id="modalTitle">选择文件</span>
+      <button class="icon-btn close" id="modalClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-path">
+      <button class="icon-btn" id="modalUp" title="上一级"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev-u"/></svg></button>
+      <span class="p" id="modalPath"></span>
+    </div>
+    <div class="modal-list" id="modalList"></div>
+    <div class="modal-foot" id="modalFoot">
+      <input id="modalNameInput" placeholder="文件名（如 我的程序.zc）">
+      <button class="pill-btn primary" id="modalConfirm">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="lang.js"></script>
+<script src="app.js"></script>
+<script src="app-ui.js"></script>
+</body>
+</html>

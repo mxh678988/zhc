@@ -1,0 +1,7 @@
+定义 numbers 为 整数 1
+定义 内容 为 文本 ""
+写文件("numbers.txt", "")
+循环 numbers 从 1 到 10 步 1
+    写行("numbers.txt", numbers)
+结束
+释放文本(内容)

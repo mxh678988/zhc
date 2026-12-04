@@ -1,0 +1,868 @@
+{
+ "门禁": "4.3 C→wasm32-wasi 第二目标",
+ "结论": "PASS",
+ "判定口径": {
+  "主判据": "同一源码在 x86-64 与 wasm32-wasi 两目标下行为一致（stdout/exitcode/stderr）",
+  "行尾归一化": "比对前施加 CR LF -> LF，理由：x86 侧 stdout 走 Windows CRT 文本模式自带转换，属宿主运行时而非语言语义",
+  "孤立CR校验": "x86 侧删除 CRLF 后不得残留 CR，防止归一化掩盖真实差异",
+  "未覆盖": "文件写入的行尾与编码字节级差异（x86 文本模式会把 LF 落盘为 CR LF）不在本门禁判据内，另案登记",
+  "非判据": "能编译出 .wasm 不算通过；命令模块可被 wasmtime 直接执行也只是前置条件"
+ },
+ "工具链": {
+  "wasi_sdk_clang": "D:\\ZHC-toolchain\\wasi-sdk\\wasi-sdk-34.0-x86_64-windows\\bin\\clang.exe",
+  "wasi_sdk_sysroot": "D:\\ZHC-toolchain\\wasi-sdk\\wasi-sdk-34.0-x86_64-windows\\share\\wasi-sysroot",
+  "wasmtime": "D:\\ZHC-toolchain\\wasmtime\\wasmtime-v50.0.1-x86_64-windows\\wasmtime.exe",
+  "vcvars64": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat",
+  "clang版本": "clang version 23.1.0-rc3 (https://github.com/llvm/llvm-project 895aa2c896ada719451be2e3673c83da8ddf1141)",
+  "wasmtime版本": "wasmtime 50.0.1 (c307ec81d 2026-10-29)"
+ },
+ "用例": {
+  "N组": [
+   "z01_64位边界.zc",
+   "z02_负数取模.zc",
+   "z03_无符号取反.zc",
+   "f01_小数精度.zc",
+   "f02_极值.zc",
+   "f03_浮点比较.zc",
+   "c01_表遍历聚合.zc",
+   "c02_嵌套容器.zc",
+   "c03_JSON往返.zc",
+   "t01_中文多字节.zc",
+   "t02_转义与空文本.zc",
+   "t03_文本比较与拼接.zc",
+   "e04_列表越界.zc"
+  ],
+  "E组": [
+   "e01_语法错误.zc",
+   "e02_类型不符.zc",
+   "e03_语义错误.zc"
+  ]
+ },
+ "A_B组矩阵": [
+  {
+   "用例": "z01_64位边界.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "64位最大值 9223372036854775807\n负数边界 -9223372036854775807\n位与 0\n左移40 1099511627776\n右移20 1048576\n",
+   "wasm_out": "64位最大值 9223372036854775807\n负数边界 -9223372036854775807\n位与 0\n左移40 1099511627776\n右移20 1048576\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "z02_负数取模.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "负数 -7\n负数取模 -1\n正数取模 1\n负数整除 -3\n",
+   "wasm_out": "负数 -7\n负数取模 -1\n正数取模 1\n负数整除 -3\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "z03_无符号取反.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "取反0 18446744073709551615\n双取反 123456789\n位异或 255\n位或 255\n",
+   "wasm_out": "取反0 18446744073709551615\n双取反 123456789\n位异或 255\n位或 255\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "f01_小数精度.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "1/3 = 0.333333\n2/7 = 0.285714\npi = 3.14159\n圆面积 19.635\n",
+   "wasm_out": "1/3 = 0.333333\n2/7 = 0.285714\npi = 3.14159\n圆面积 19.635\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "f02_极值.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "小数 1.23457e-07\n大数 1.23457e+09\n零 0\n负零 0\n",
+   "wasm_out": "小数 1.23457e-07\n大数 1.23457e+09\n零 0\n负零 0\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "f03_浮点比较.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "0.1+0.2 = 0.3\n大于0.3\n转文本 0.3\n",
+   "wasm_out": "0.1+0.2 = 0.3\n大于0.3\n转文本 0.3\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "c01_表遍历聚合.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "甲 计入 120\n乙 计入 380\n合计 500\n行数 2\n",
+   "wasm_out": "甲 计入 120\n乙 计入 380\n合计 500\n行数 2\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "c02_嵌套容器.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "外层长度 2\n内层长度 3\n内层首项 1\n次层首项 甲\n",
+   "wasm_out": "外层长度 2\n内层长度 3\n内层首项 1\n次层首项 甲\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "c03_JSON往返.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "{\"列\":[{\"名\":\"城市\",\"类型\":\"文本\"},{\"名\":\"人口\",\"类型\":\"整数\"}],\"行\":[[\"北京\",2189]]}\n回读长度 1\n回读JSON {\"列\":[{\"名\":\"城市\",\"类型\":\"文本\"},{\"名\":\"人口\",\"类型\":\"整数\"}],\"行\":[[\"北京\",2189]]}\n",
+   "wasm_out": "{\"列\":[{\"名\":\"城市\",\"类型\":\"文本\"},{\"名\":\"人口\",\"类型\":\"整数\"}],\"行\":[[\"北京\",2189]]}\n回读长度 1\n回读JSON {\"列\":[{\"名\":\"城市\",\"类型\":\"文本\"},{\"名\":\"人口\",\"类型\":\"整数\"}],\"行\":[[\"北京\",2189]]}\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "t01_中文多字节.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "张三丰\n辽宁·沈阳\n字符数 3\n混合字符数 8\n",
+   "wasm_out": "张三丰\n辽宁·沈阳\n字符数 3\n混合字符数 8\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "t02_转义与空文本.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "带\"引号\"的文本\n制表\t分隔\t完成\n反斜杠\\结束\n空文本长度 0\n文本相同 真\n",
+   "wasm_out": "带\"引号\"的文本\n制表\t分隔\t完成\n反斜杠\\结束\n空文本长度 0\n文本相同 真\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "t03_文本比较与拼接.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "老孟中文编程合体\n长度 2\n比较一致\n",
+   "wasm_out": "老孟中文编程合体\n长度 2\n比较一致\n",
+   "stderr一致": true,
+   "结论": "OK"
+  },
+  {
+   "用例": "e04_列表越界.zc",
+   "x86构建": 0,
+   "x86日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "wasm构建": 0,
+   "wasm日志": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\",
+   "魔数": "0061736d",
+   "版本": "01000000",
+   "x86_rc": 0,
+   "wasm_rc": 0,
+   "wasmtime_自噪": "",
+   "stdout一致": true,
+   "x86_out": "空\n",
+   "wasm_out": "空\n",
+   "stderr一致": true,
+   "结论": "OK"
+  }
+ ],
+ "D组矩阵": [
+  {
+   "用例": "e01_语法错误.zc",
+   "x86_rc": 1,
+   "wasm_rc": 1,
+   "x86_err": "[编译失败] [E201] 第 5 行附近：文件在块结束前到达末尾，缺少「结束」：每个 如果／否则如果／当／循环／函数 块都必须有配对的「结束」",
+   "wasm_err": "[编译失败] [E201] 第 5 行附近：文件在块结束前到达末尾，缺少「结束」：每个 如果／否则如果／当／循环／函数 块都必须有配对的「结束」",
+   "错误一致": true
+  },
+  {
+   "用例": "e02_类型不符.zc",
+   "x86_rc": 1,
+   "wasm_rc": 1,
+   "x86_err": "[编译失败] 第 3 行：[E311] 文本不支持算术运算，请用逗号分隔输出：文本拼接请改用 连接 或在 输出 里用逗号分隔",
+   "wasm_err": "[编译失败] 第 3 行：[E311] 文本不支持算术运算，请用逗号分隔输出：文本拼接请改用 连接 或在 输出 里用逗号分隔",
+   "错误一致": true
+  },
+  {
+   "用例": "e03_语义错误.zc",
+   "x86_rc": 1,
+   "wasm_rc": 1,
+   "x86_err": "[编译失败] 第 3 行：[E401] 遍历 的目标必须是容器（表／记录／列表），实际是「整数」：文字请改用 循环 下标 从 0 到 文本长度-1 步 1",
+   "wasm_err": "[编译失败] 第 3 行：[E401] 遍历 的目标必须是容器（表／记录／列表），实际是「整数」：文字请改用 循环 下标 从 0 到 文本长度-1 步 1",
+   "错误一致": true
+  }
+ ],
+ "断言": [
+  {
+   "项": "A1 z01_64位边界.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 z01_64位边界.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 z01_64位边界.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 z01_64位边界.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 z01_64位边界.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 z01_64位边界.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 z01_64位边界.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 z01_64位边界.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 z02_负数取模.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 z02_负数取模.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 z02_负数取模.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 z02_负数取模.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 z02_负数取模.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 z02_负数取模.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 z02_负数取模.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 z02_负数取模.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 z03_无符号取反.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 z03_无符号取反.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 z03_无符号取反.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 f01_小数精度.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 f01_小数精度.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 f01_小数精度.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 f01_小数精度.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 f01_小数精度.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 f01_小数精度.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 f01_小数精度.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 f01_小数精度.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 f02_极值.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 f02_极值.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 f02_极值.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 f02_极值.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 f02_极值.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 f02_极值.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 f02_极值.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 f02_极值.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 f03_浮点比较.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 f03_浮点比较.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 f03_浮点比较.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 c01_表遍历聚合.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 c02_嵌套容器.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 c03_JSON往返.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 c03_JSON往返.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 c03_JSON往返.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 t01_中文多字节.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 t01_中文多字节.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 t01_中文多字节.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 t02_转义与空文本.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 t03_文本比较与拼接.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "A1 e04_列表越界.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A2 e04_列表越界.zc",
+   "通过": true,
+   "说明": "[编译成功] C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\temp\\p43_gate\\"
+  },
+  {
+   "项": "A3 e04_列表越界.zc",
+   "通过": true,
+   "说明": "魔数 0061736d 版本 01000000"
+  },
+  {
+   "项": "A4 e04_列表越界.zc",
+   "通过": true,
+   "说明": "wasmtime 正常托管"
+  },
+  {
+   "项": "B1 e04_列表越界.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B2 e04_列表越界.zc",
+   "通过": true,
+   "说明": "x86=0 wasm=0"
+  },
+  {
+   "项": "B3 e04_列表越界.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "B4 e04_列表越界.zc",
+   "通过": true,
+   "说明": "孤立CR数 0"
+  },
+  {
+   "项": "D1 e01_语法错误.zc",
+   "通过": true,
+   "说明": "[编译失败] [E201] 第 5 行附近：文件在块结束前到达末尾，缺少「结束」：每个 如果／否则如果／当／循环／函数 块都必须有配对的「结束」"
+  },
+  {
+   "项": "D2 e01_语法错误.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "D1 e02_类型不符.zc",
+   "通过": true,
+   "说明": "[编译失败] 第 3 行：[E311] 文本不支持算术运算，请用逗号分隔输出：文本拼接请改用 连接 或在 输出 里用逗号分隔"
+  },
+  {
+   "项": "D2 e02_类型不符.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "D1 e03_语义错误.zc",
+   "通过": true,
+   "说明": "[编译失败] 第 3 行：[E401] 遍历 的目标必须是容器（表／记录／列表），实际是「整数」：文字请改用 循环 下标 从 0 到 文本长度-1 步 1"
+  },
+  {
+   "项": "D2 e03_语义错误.zc",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "项": "C1 门禁_4.1（第4级 4.1 全绿）",
+   "通过": true,
+   "说明": "=== 41/41 通过，结论：全绿 ==="
+  },
+  {
+   "项": "C2 门禁_4.2（第4级 4.2 全绿）",
+   "通过": true,
+   "说明": "证据：C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_4.2_报告"
+  },
+  {
+   "项": "C3 全量 A/B（契约 1.1 退化 0）",
+   "通过": true,
+   "说明": "=== 总用例 2015，退化 0，增量 40，结论：无退化 ==="
+  },
+  {
+   "项": "C4 架构自检（C01~C09 全 PASS）",
+   "通过": true,
+   "说明": "总体：通过"
+  }
+ ],
+ "汇总": {
+  "PASS": 114,
+  "FAIL": 0,
+  "SKIP": 0
+ },
+ "耗时秒": 206.9
+}

@@ -1,0 +1,1564 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""架构自检（ZHC 生态）——把《架构宪章_ZHC-1.0.md》的条款变成可执行的判定。
+
+用法：
+    python 方案/工具/架构自检.py            # 人读表格
+    python 方案/工具/架构自检.py --json     # 机器读 JSON
+    python 方案/工具/架构自检.py -v         # 附每项证据
+
+核验项：C01~C15。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
+C15 的真值一律从分发出包脚本与说明.md 现读，
+五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
+否则检查项退化为把结论抄进代码再自己夸自己通过。
+C11 管「对外文档口径 ≡ 契约实测值」，C13 管「契约内部字段 ≡ 契约自身算术」，
+C14 管「发布打包的禁静默降级闸门 ≡ 文档登记」，
+C15 管「分发出包的禁绕过门禁守卫 ≡ 文档登记」，四层各管一段。
+退出码：0 全部 PASS 或仅有 WARN；1 存在 FAIL。
+本脚本只读，不修改任何文件。
+"""
+import ast
+import fnmatch
+import glob
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+
+ZHC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .../output/zhc
+FZROOT = os.path.join(ZHC, "推理", "冻结")
+FZ = os.path.join(FZROOT, "ZHC-LANG-2.3")
+台账 = os.path.join(ZHC, "推理", "冻结", "清单.json")
+契约 = os.path.join(ZHC, "方案", "契约_1.8.json")
+基线目录 = os.path.join(ZHC, "方案", "基线数据")
+
+# 允许的工程内源码级依赖（单向，且只此几条）
+# 前两条：LSP 双副本动态装载线上编译器（跨层，单向放行）。
+# 后三条：第 2 级「柔轮决策 / 柔轮账」是智能层的内聚部件，与 zhc智能体.py 同属一层，
+#   不是层间通信；方向固定为 智能体 → 决策 / 账、账 → 决策，决策器纯函数不反向依赖账。
+白名单 = {("编辑器/zhc-lsp/zhc_lsp.py", "zhc"),
+          ("编辑器/zhc-vscode/zhc-lsp/zhc_lsp.py", "zhc"),
+          ("智能/zhc智能体.py", "柔轮决策"),
+          ("智能/zhc智能体.py", "柔轮账"),
+          ("智能/柔轮账.py", "柔轮决策"),
+          # 真机验证脚本是白盒回归件，不是产品运行时链路：它必须直接摸决策器与账模块
+          # 的内部行为才能判对错（经 CLI 只能看结局，看不到封顶拒收、样本清空这类中间态）。
+          # 故单向放行 验证 → 智能，且验证脚本不得被任何产品代码反向 import。
+          ("智能/真机验证_自愈封顶_AGENT.py", "柔轮决策"),
+          ("智能/真机验证_自愈封顶_AGENT.py", "柔轮账"),
+          # 第 2 级增益门禁工具与上面的真机验证脚本同类，是白盒判读件：
+          # A/B 两组必须共用同一个判定器（编译 rc + 实跑 rc），而「编译过了但实跑崩」
+          # 这一中间态经 CLI 拿不到，只能直接驱动智能体链路。同样单向放行，
+          # 门禁工具不得被任何产品代码反向 import。
+          ("方案/工具/门禁_L2_自愈增益.py", "zhc智能体"),
+          # 双路择码的离线判读件：冒烟件与净损回放件都要直接调 语法预处理 / 择码 / 编译源码，
+          # 才能分别验证「原样优先不误伤」与「预处理越界改写的量化上限」。
+          # 二者同属白盒判读件，单向放行 方案 → 智能，禁止产品代码反向 import。
+          ("方案/工具/冒烟_择码.py", "zhc智能体"),
+          ("方案/工具/回放_择码_净损.py", "zhc智能体"),
+          # 自愈改写前后诊断件：要直接驱动编译源码()，把落盘件与其 .bak 上一版
+          # 各编译一次，才能把「改写改好 / 改坏」的四象限分出来。同属白盒判读件，
+          # 单向放行 方案 → 智能，不得被产品代码反向 import。
+          ("方案/工具/诊断_改写前后.py", "zhc智能体"),
+          # 分层消融件：要按 L1/L2/L3 逐档叠加提示契约与兜底能力，必须直接调
+          # 生成提示 / 语法预处理 / 机械兜底 / 编译源码 才能分离「哪一层贡献多少」。
+          # 与门禁件同类，单向放行 方案 → 智能，不得被产品代码反向 import。
+          ("方案/工具/门禁_L2_分层消融.py", "zhc智能体"),
+          # 预处理定点化的离线判读件：要对同一份 raw 同时算「旧预处理 / 新预处理」两种改写结果，
+          # 各编译一次才能把改坏面与救活面分开统计，必须直接调 清洗代码 / 语法预处理 / 编译源码。
+          # 同属白盒判读件，单向放行 方案 → 智能，不得被产品代码反向 import。
+          ("方案/工具/回放_定点化_净损.py", "zhc智能体"),
+          ("方案/工具/冒烟_定点化.py", "zhc智能体"),
+          ("方案/工具/冒烟_手册按需.py", "zhc智能体"),
+          ("方案/工具/回放_手册按需_覆盖.py", "zhc智能体"),
+          # 安全层（安全/签名、完整性、水印、授权、哨兵）是公共被依赖层：内核、桥、安全工厂工具与
+          # 安全回归测试都要在启动期 / 发布期调它取证，依赖方向恒为「上层 → 安全层」；安全层自身
+          # 只 import 标准库与本层同目录模块，不 import 任何上层模块，故不存在回边。1.0.18 把
+          # import 完整性 / import 哨兵 双路自检接入 zhc.py 与 桥/zhc_bridge.py 后，这层调用关系
+          # 才第一次显式出现在源码 import 语句里，按既有机制在此逐条登记（不是放宽判据）。
+          ("zhc.py", "完整性"),
+          ("zhc.py", "哨兵"),
+          ("桥/zhc_bridge.py", "完整性"),
+          ("桥/zhc_bridge.py", "哨兵"),
+          ("方案/工具/安全工厂.py", "签名"),
+          ("方案/工具/安全工厂.py", "完整性"),
+          ("方案/工具/安全工厂.py", "水印"),
+          ("方案/工具/安全工厂.py", "授权"),
+          ("验证/安全/测试_安全工厂.py", "签名"),
+          ("验证/安全/测试_安全工厂.py", "完整性"),
+          ("验证/安全/测试_安全工厂.py", "水印"),
+          ("验证/安全/测试_安全工厂.py", "授权")}
+
+结果 = []  # (编号, 条款, 判定, 摘要, 证据)
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def 定(路):
+    """把冻结档案 / 台账里记录的路径解析为当前磁盘可达路径。
+
+    背景：冻结档案与台账成文时写入的是**成文那一刻的绝对路径**。工程一旦搬家、
+    或原会话工作区被清理，这些绝对路径就会整批失效，而冻结件本身分毫未动。
+    若此时径判「缺文件」，等于把「工程搬家」误判成「证据缺失」，与 C02 / C08
+    的本意（核证据内容是否被篡改）恰好相反。
+
+    三级解析：
+      ① 原样可达 → 原样返回。工程未搬家时行为与改造前完全一致，不引入任何新判定；
+      ② 绝对路径不可达 → 取路径中最后一个「zhc」层级段之后的部分，重定位到当前 ZHC 根；
+      ③ 相对路径 → 拼接当前 ZHC 根。
+    三级皆不可达则原样返回，交由调用方按「缺文件 / 不可达」判定，不隐藏真实缺失。
+
+    重定位只改「路径前缀」，不放松任何校验：解析后仍逐件核字节数与 SHA256，
+    对不上照旧 FAIL。故不降低证据强度，只消除「证据随工程搬家而集体失联」这一伪失败。
+    """
+    if not 路:
+        return 路
+    if os.path.exists(路):
+        return 路
+    段 = [s for s in 路.replace("/", "\\").split("\\") if s]
+    if not os.path.isabs(路):
+        q = os.path.join(ZHC, *段)
+        return q if os.path.exists(q) else 路
+    标 = None
+    for i in range(len(段) - 1, -1, -1):
+        if 段[i].lower() == "zhc":
+            标 = i
+            break
+    if 标 is None:
+        return 路
+    尾 = 段[标 + 1:]
+    q = os.path.join(ZHC, *尾) if 尾 else ZHC
+    return q if os.path.exists(q) else 路
+
+
+def 记(编号, 条款, 判定, 摘要, 证据=""):
+    结果.append((编号, 条款, 判定, 摘要, 证据))
+
+
+def 全部py():
+    out = []
+    for r, ds, fs in os.walk(ZHC):
+        ds[:] = [d for d in ds if d not in ("node_modules", "__pycache__", ".git", "样本_base")]
+        for f in fs:
+            if f.endswith(".py"):
+                out.append(os.path.join(r, f))
+    return sorted(out)
+
+
+# ---------------------------------------------------------------- C01 层间依赖
+def 受治理(rel):
+    """治理域 = ZHC 五层（根 / 方案 / 智能 / 示例 / 编辑器 / 验证 + 推理/GUI）。
+
+    域外三类（不受本宪章 C01 约束）：
+    ① 推理\\ 下的 TYR 实验与冻结脚本 —— 独立演进区；
+    ② 分发\\ 下的打包副本 —— 发布产物而非源码层，包内 scripts/ 与编译器同处一包，
+       其动态装载是包内自洽（分发包之间互不 import，产品代码也从不 import 分发包）。
+       副本对源件的漂移由打包门禁按 SHA 逐件核对，不靠 C01 兜。
+    ③ temp\\ 下的会话中间产物 —— 冒烟解包副本、一次性生成脚本等临时件，
+       既非源码层也不过门禁，随时可弃；其内容与源件是否一致由打包门禁与 C02 负责。
+       此条为**域外定义补全**（中间产物目录本就不属治理域），不是规避用白名单：
+       它不针对任何具体文件名，且对治理域源码零影响——治理域内违规仍一律 FAIL。"""
+    if rel.startswith("推理/"):
+        return rel.startswith("推理/GUI/")
+    if rel.startswith("分发/"):
+        return False
+    if rel.startswith("temp/"):
+        return False
+    return True
+
+
+# ---------------------------------------------------------------- C01 层间依赖
+def c01():
+    文件 = 全部py()
+    stems = {}
+    for p in 文件:
+        stems.setdefault(os.path.splitext(os.path.basename(p))[0], []).append(os.path.relpath(p, ZHC))
+    目录集 = {k: {os.path.dirname(r.replace("\\", "/")) for r in v} for k, v in stems.items()}
+
+    def 同层(rel, m):
+        """同目录同层互引：被导入模块仅存在于同一目录时，不构成跨层依赖。"""
+        return os.path.dirname(rel) in 目录集.get(m, set())
+
+    违规, 放行, 同层放行, 检查数, 域外 = [], [], [], 0, 0
+    for p in 文件:
+        rel = os.path.relpath(p, ZHC).replace("\\", "/")
+        受管 = 受治理(rel)
+        if 受管:
+            检查数 += 1
+        else:
+            域外 += 1
+        try:
+            src = io.open(p, encoding="utf-8-sig", errors="replace").read()
+            tree = ast.parse(src)
+        except SyntaxError as e:
+            if 受管:
+                违规.append(f"{rel}: 无法解析（{e}）")
+            continue
+        for n in ast.walk(tree):
+            mods = []
+            if isinstance(n, ast.Import):
+                mods = [a.name.split(".")[0] for a in n.names]
+            elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
+                mods = [n.module.split(".")[0]]
+            for m in mods:
+                if m in stems:
+                    if (rel, m) in 白名单:
+                        放行.append(f"{rel} → import {m}")
+                    elif 同层(rel, m):
+                        同层放行.append(f"{rel} → import {m}")
+                    elif 受管:
+                        违规.append(f"{rel}:{n.lineno} import {m}")
+        # 动态导入（importlib.import_module）同样计入
+        for m in re.findall(r'import_module\(\s*["\']([\w\.]+)["\']', src):
+            m = m.split(".")[0]
+            if m in stems:
+                if (rel, m) in 白名单:
+                    放行.append(f"{rel} → 动态 import_module({m})")
+                elif 同层(rel, m):
+                    同层放行.append(f"{rel} → 动态 import_module({m})")
+                elif 受管:
+                    违规.append(f"{rel}: 动态 import_module({m})")
+    判定 = "PASS" if not 违规 else "FAIL"
+    记("C01", "治理域层间只经 CLI/文件契约通信，源码级依赖仅白名单单向放行（同目录同层互引不计）",
+       判定, f"治理域扫描 {检查数} 个 .py（域外 {域外} 个不计：TYR 实验区 + 分发包副本 + 会话中间产物）；违规 {len(违规)}；白名单放行 {len(放行)}；同层互引 {len(同层放行)}（不计）",
+       "违规：" + "；".join(违规[:6]) if 违规 else "放行：" + "；".join((放行 + 同层放行)[:6]))
+
+
+# ------------------------------------------------- C02 冻结档案账实相符
+def c02():
+    """冻结档案账实相符：遍历 推理/冻结/ 下各冻结档案，逐件核验 SHA256。
+
+    兼容三种记录形态：①『契约件』名->{快照, SHA256}；②『源码』{快照路径, SHA256}；
+    ③『配套件』dict 或 list（list 用 名称/快照路径）。一份档案多形态可并存，全部纳入核验。
+    """
+    坏, 共件, 档数 = [], 0, 0
+    for 目录 in sorted(os.listdir(FZROOT)):
+        fp = os.path.join(FZROOT, 目录, "冻结档案.json")
+        if not os.path.isfile(fp):
+            continue
+        档数 += 1
+        try:
+            档 = json.load(io.open(fp, encoding="utf-8"))
+        except Exception:
+            坏.append(f"{目录} 档案不可解析")
+            continue
+        件表 = []
+        for 名, 信息 in (档.get("契约件") or {}).items():
+            件表.append((名, (信息 or {}).get("快照") or os.path.join(FZROOT, 目录, 名), 信息 or {}))
+        源 = 档.get("源码")
+        if isinstance(源, dict):
+            件表.append(("源码", 源.get("快照路径") or 源.get("快照"), 源))
+        配 = 档.get("配套件")
+        if isinstance(配, dict):
+            for 名, 信息 in 配.items():
+                件表.append((名, (信息 or {}).get("快照") or (信息 or {}).get("快照路径"), 信息 or {}))
+        elif isinstance(配, list):
+            for 信息 in 配:
+                if isinstance(信息, dict):
+                    件表.append((信息.get("名称", "配套件"), 信息.get("快照路径") or 信息.get("快照"), 信息))
+        for 名, 路, 信息 in 件表:
+            共件 += 1
+            路 = 定(路)
+            期望 = 信息.get("SHA256") or 信息.get("快照SHA256")
+            if not 路 or not os.path.exists(路):
+                坏.append(f"{目录}/{名} 缺文件")
+            elif not 期望:
+                坏.append(f"{目录}/{名} 未记指纹")
+            elif sha(路) != 期望:
+                坏.append(f"{目录}/{名} SHA 不符")
+    判定 = "PASS" if not 坏 else "FAIL"
+    记("C02", "冻结档案内每件 SHA256 与磁盘文件一致", 判定,
+       f"档案 {档数} 份、核对 {共件} 件；不符 {len(坏)}", "；".join(坏))
+
+
+# ------------------------------------------------- C03 线上编译器 == 冻结快照
+def c03():
+    线上 = os.path.join(ZHC, "zhc.py")
+    _候选 = sorted(glob.glob(os.path.join(FZ, "zhc_基线_*.py")))
+    assert len(_候选) == 1, "冻结目录内 zhc 基线件应唯一，实得 %r" % _候选
+    冻结 = _候选[0]
+    a, b = sha(线上), sha(冻结)
+    判定 = "PASS" if a == b else "WARN"
+    摘要 = "线上 zhc.py 与冻结快照同源" if a == b else "线上编译器已偏离冻结快照，须先跑契约指纹复核再改契约"
+    记("C03", "线上编译器与第 0 级冻结编译器同源（偏离即触发契约复核）", 判定,
+       摘要, f"线上 {a[:16]}… / 冻结 {b[:16]}…")
+
+
+# ------------------------------------------------- C04 契约快照未被篡改
+def c04():
+    方案件 = 契约
+    # 冻结件名直接取契约件同名：版本号只在 FZ / 契约 两处出现，避免第三处硬编码漏改
+    # （1.6 之前此处写死 契约_1.5.json，切版本时极易只改路径不改文件名 → C04 假绿）
+    冻结件 = os.path.join(FZ, os.path.basename(契约))
+    a, b = sha(方案件), sha(冻结件)
+    判定 = "PASS" if a == b else "FAIL"
+    记("C04", "方案目录契约与冻结快照逐字节一致（冻结后不得手改）", 判定,
+       "一致" if a == b else "已被改动，冻结件失效", f"{a[:16]}… / {b[:16]}…")
+
+
+# ------------------------------------------------- C05 契约语义 == 编译器反射
+def c05():
+    src = io.open(os.path.join(ZHC, "zhc.py"), encoding="utf-8").read()
+    want = {"KEYWORDS", "BUILTIN_DOC", "TYPE_KW"}
+    got = {}
+    for n in ast.parse(src).body:
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                if isinstance(t, ast.Name) and t.id in want:
+                    try:
+                        got[t.id] = ast.literal_eval(n.value)
+                    except Exception:
+                        pass
+    c = json.load(io.open(契约, encoding="utf-8"))
+    问题 = []
+    kw_now = set(got.get("KEYWORDS") or [])
+    kw_契约 = set(c["①语法集"]["关键字全表"])
+    if not kw_now <= kw_契约:
+        问题.append("契约缺关键字 " + ",".join(sorted(kw_now - kw_契约)))
+    b_now = set((got.get("BUILTIN_DOC") or {}).keys())
+    b_契约 = set(c["②内置函数表"]["条目"].keys())
+    if b_now != b_契约:
+        问题.append(f"内置表不等：新增{len(b_now - b_契约)} 缺失{len(b_契约 - b_now)}")
+    t_now = set(got.get("TYPE_KW") or [])
+    t_契约 = set(c["①语法集"]["类型映射"].keys())
+    if t_now != t_契约:
+        问题.append("类型词不等 " + ",".join(sorted(t_now ^ t_契约)))
+    码_now = set(re.findall(r"\[(E\d{3})\]", src))
+    码_契约 = set(c["③错误结构"]["已落地码位"].keys())
+    if 码_now != 码_契约:
+        问题.append(f"错误码不等：新增{sorted(码_now - 码_契约)} 消失{sorted(码_契约 - 码_now)}")
+    判定 = "PASS" if not 问题 else "FAIL"
+    记("C05", "契约语义与当前编译器反射一致（关键字⊆ / 内置= / 类型= / 错误码=）", 判定,
+       f"关键字 {len(kw_now)}⊆{len(kw_契约)}，内置 {len(b_now)}={len(b_契约)}，类型 {len(t_now)}={len(t_契约)}，码位 {len(码_now)}={len(码_契约)}",
+       "；".join(问题))
+
+
+# ------------------------------------------------- C06 LSP / DAP 双副本一致
+def c06():
+    a = os.path.join(ZHC, "编辑器", "zhc-lsp", "zhc_lsp.py")
+    b = os.path.join(ZHC, "编辑器", "zhc-vscode", "zhc-lsp", "zhc_lsp.py")
+    坏 = []
+    if not os.path.exists(a) or not os.path.exists(b):
+        坏.append("副本缺失")
+    else:
+        x, y = sha(a), sha(b)
+        if x != y:
+            坏.append(f"双副本漂移 {x[:12]}≠{y[:12]}")
+    # DAP 适配器同属「编辑器根真源 + 随包副本」格局，分叉会导致装了扩展却驱动旧适配器
+    c = os.path.join(ZHC, "编辑器", "zhc-dap", "zhc_dap.py")
+    d = os.path.join(ZHC, "编辑器", "zhc-vscode", "zhc-dap", "zhc_dap.py")
+    if not os.path.exists(c) or not os.path.exists(d):
+        坏.append("DAP 副本缺失")
+    else:
+        u, v = sha(c), sha(d)
+        if u != v:
+            坏.append(f"DAP 双副本漂移 {u[:12]}≠{v[:12]}")
+    判定 = "PASS" if not 坏 else "FAIL"
+    记("C06", "LSP / DAP 双副本（编辑器根 / vsix 内）逐字节一致", 判定,
+       "一致" if not 坏 else "；".join(坏), "")
+
+
+# ------------------------------------------------- C07 基线数据可复核
+def c07():
+    要 = {"基线_L1_base.json": (30, 100), "基线_L1_exp1提示补强.json": (34, 100)}
+    坏, 摘要 = [], []
+    for 名, (期望ok, 期望总) in 要.items():
+        p = os.path.join(基线目录, 名)
+        if not os.path.exists(p):
+            坏.append(f"{名} 缺失")
+            continue
+        d = json.load(io.open(p, encoding="utf-8"))
+        R = d.get("结果", {})
+        ok, tot = sum(1 for v in R.values() if v.get("ok")), len(R)
+        摘要.append(f"{名.replace('基线_L1_','')} {ok}/{tot}={ok/tot*100:.1f}%")
+        if (ok, tot) != (期望ok, 期望总):
+            坏.append(f"{名} 数值偏离报告（{ok}/{tot}）")
+        if d.get("口径", {}).get("口径版本") != "BASELINE-L1-1.0":
+            坏.append(f"{名} 口径版本缺失")
+    判定 = "PASS" if not 坏 else "FAIL"
+    记("C07", "第 1 级基线数据在库、口径标注完整、数值与正式报告一致（30.0% / 34.0%）",
+       判定, "；".join(摘要), "；".join(坏))
+
+
+# ------------------------------------------------- C08 冻结台账
+def c08():
+    """冻结台账可解析、必备条目在册、每条指纹逐件核验（快照 / 契约主件 / 配套件）。
+
+    指纹口径：条目内若有『快照SHA256』则以其为快照(快照字段所指文件)的基准；
+    否则退回用条目『SHA256』比对快照。声明了『契约主件』的条目额外核验该件。
+    『配套件』无论哪种口径都逐件核验。任一不符即 FAIL，不再降级为提示。
+    """
+    j = json.load(io.open(台账, encoding="utf-8"))
+    版本 = {v["版本"]: v for v in j.get("版本", [])}
+    问题, 摘要 = [], []
+    必备 = ("TYR-1.48", "ZHC-LANG-1.0", "ZHC-AGENT-1.0", "ZHC-LSP-1.0")
+    for 必 in 必备:
+        if 必 not in 版本:
+            问题.append(f"台账缺 {必}")
+
+    for 名, v in 版本.items():
+        快照 = v.get("快照", "")
+        # 对外分发包条目（ZHC-DIST-*）：核验对象是『包』列表，而非单一快照文件。
+        # 逐包核 可达/字节/SHA256；若声明『包内内核』，再核同源件指纹是否仍相符。
+        包表 = v.get("包") or []
+        if not 快照 and 包表:
+            for 包 in 包表:
+                路 = (包 or {}).get("文件", "")
+                包路 = 定(路)
+                if not 路 or not os.path.exists(包路):
+                    问题.append(f"{名} 包 {路} 路径不可达")
+                    continue
+                if 包.get("字节") is not None and os.path.getsize(包路) != 包["字节"]:
+                    问题.append(f"{名} 包 {路} 字节不符（声明 {包['字节']} 实际 {os.path.getsize(包路)}）")
+                elif sha(包路) != 包.get("SHA256"):
+                    问题.append(f"{名} 包 {路} SHA 不符")
+            内核 = v.get("包内内核") or {}
+            同源 = 内核.get("同源于", "")
+            if 同源:
+                源路 = 定(同源.split("（")[0].strip())
+                if not os.path.exists(源路):
+                    问题.append(f"{名} 包内内核同源件不可达：{同源}")
+                elif 内核.get("SHA256") and sha(源路) != 内核["SHA256"]:
+                    问题.append(f"{名} 包内内核与同源件 SHA 不符")
+            摘要.append(f"{名}(包{len(包表)}+内核)")
+            continue
+        快照 = 定(快照)
+        if not 快照 or not os.path.exists(快照):
+            问题.append(f"{名} 快照路径不可达")
+            continue
+        基 = v.get("快照SHA256") or v.get("SHA256")
+        if not 基:
+            问题.append(f"{名} 未声明快照指纹")
+        elif sha(快照) != 基:
+            问题.append(f"{名} 快照 SHA 不符（声明 {基[:12]}… 实际 {sha(快照)[:12]}…）")
+        主件 = v.get("契约主件") or {}
+        if 主件:
+            路 = 定(主件.get("快照") or 主件.get("路径") or "")
+            if not 路 or not os.path.exists(路):
+                问题.append(f"{名} 契约主件路径不可达")
+            elif sha(路) != 主件.get("SHA256"):
+                问题.append(f"{名} 契约主件 SHA 不符")
+        配套 = v.get("配套件") or {}
+        for 件, 信息 in 配套.items():
+            路 = 定((信息 or {}).get("快照") or (信息 or {}).get("路径") or "")
+            if not 路 or not os.path.exists(路):
+                问题.append(f"{名} 配套件 {件} 路径不可达")
+            elif sha(路) != 信息.get("SHA256"):
+                问题.append(f"{名} 配套件 {件} SHA 不符")
+        摘要.append(f"{名}({'快照+契约主件' if 主件 else '快照'}+配套{len(配套)})")
+
+        # 线上件条目：核对线上源文件与冻结副本是否仍逐字节一致（冻结后手改即漂移）
+        # 受控演进：冻结件允许按批次演进，但每一次改动都必须在同目录『变更单.json』登记，
+        # 且链条必须闭合——首条改前SHA == 冻结副本SHA、逐条改前 == 上一条改后、末条改后 == 线上实际。
+        # 漏登、断链、改后与线上不符，一律仍判漂移（等价于手改），不给「先改后补」留口子。
+        if v.get("线上件"):
+            try:
+                档 = json.load(io.open(快照, encoding="utf-8"))
+            except Exception:
+                档 = {}
+            链 = {}
+            单路 = os.path.join(os.path.dirname(快照), "变更单.json")
+            if os.path.exists(单路):
+                try:
+                    单 = json.load(io.open(单路, encoding="utf-8"))
+                    for c in 单.get("变更") or []:
+                        链.setdefault(c.get("件") or "", []).append(c)
+                except Exception:
+                    问题.append(f"{名} 变更单不可解析：{单路}")
+            待核 = [(件名, (信息 or {}).get("原路径"), (信息 or {}).get("快照"))
+                    for 件名, 信息 in (档.get("契约件") or {}).items()]
+            # 配套件同样纳入：清单里给配套件补一个『原路径』即启用线上偏离检测
+            # （配套件此前只核冻结副本自身指纹，线上件被改写无人察觉，是守护缺口）。
+            for 件名, 信息 in 配套.items():
+                if (信息 or {}).get("原路径"):
+                    待核.append((件名, 信息.get("原路径"), 信息.get("快照")))
+            for 件名, 原路, 快路 in 待核:
+                原 = 定(原路 or "")
+                快 = 定(快路 or "")
+                if not 原 or not 快 or not (os.path.exists(原) and os.path.exists(快)):
+                    continue
+                现 = sha(原)
+                冻 = sha(快)
+                if 现 == 冻:
+                    continue
+                记链 = 链.get(件名) or []
+                成链 = bool(记链)
+                if 成链:
+                    前 = 冻
+                    for c in 记链:
+                        if (c.get("改前SHA") or "") != 前:
+                            成链 = False
+                            break
+                        前 = c.get("改后SHA") or ""
+                    if 成链 and 前 != 现:
+                        成链 = False
+                if not 成链:
+                    问题.append(f"{名}/{件名} 线上已偏离冻结副本且变更单链不成立")
+                else:
+                    摘要.append(f"{名}/{件名} 受控演进 {len(记链)} 处")
+
+    判定 = "FAIL" if 问题 else "PASS"
+    记("C08", "冻结台账可解析、必备条目在册、快照与配套件指纹逐件相符", 判定,
+       f"在册 {len(版本)} 条：" + "、".join(摘要), "；".join(问题))
+
+
+# ------------------------------------------------- C09 宪章与检查项同步
+def c09():
+    """宪章在库、必备章节与铁律齐备、§5.3 检查项清单与脚本实现完全一致（防文档与代码脱钩）。"""
+    方案 = os.path.join(ZHC, "方案")
+    候选 = sorted(g for g in os.listdir(方案)
+                  if g.startswith("架构宪章_ZHC-") and g.endswith(".md"))
+    if not 候选:
+        记("C09", "架构宪章在库、章节与铁律齐备、§5.3 检查项与脚本实现一致", "FAIL",
+           "方案目录下无 架构宪章_ZHC-*.md", "")
+        return
+    宪章名 = 候选[-1]
+    txt = io.open(os.path.join(方案, 宪章名), encoding="utf-8").read()
+    问题, 摘要 = [], []
+
+    for 章 in ("第 0 章", "第 1 章", "第 2 章", "第 3 章", "第 4 章", "第 5 章"):
+        if not re.search(r"^## " + 章, txt, re.M):
+            问题.append("缺 " + 章)
+
+    for 条 in ("A-2.1", "A-2.2", "A-2.3", "A-2.4", "A-2.5", "A-2.6"):
+        pat = r"^### " + 条.replace(".", r"\.")
+        if not re.search(pat, txt, re.M):
+            问题.append("缺铁律 " + 条)
+
+    for 附 in ("## 附录 A", "## 附录 B", "## 附录 C"):
+        if 附 not in txt:
+            问题.append("缺 " + 附[3:])
+
+    # §5.3 声明 vs 脚本实际实现（对称差必须为空）
+    实现 = {x.upper() for x in re.findall(
+        r"^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read(), re.M)}
+    段 = txt.split("### 5.3", 1)
+    声明 = set()
+    if len(段) == 2:
+        声明 = {x.upper() for x in re.findall(r"^\|\s*(C\d{2})\s*\|", 段[1].split("### 5.4")[0], re.M)}
+    else:
+        问题.append("缺 §5.3 检查项表")
+    if 实现 - 声明:
+        问题.append("宪章 §5.3 漏登：" + ",".join(sorted(实现 - 声明)))
+    if 声明 - 实现:
+        问题.append("宪章 §5.3 多登未实现：" + ",".join(sorted(声明 - 实现)))
+
+    # 标题版本 vs 附录 C 最新修订版本
+    m = re.search(r"^# ZHC 生态 · 架构宪章 ([0-9]+\.[0-9]+)", txt, re.M)
+    标题版 = m.group(1) if m else None
+    修订 = re.findall(r"^\|\s*([0-9]+\.[0-9]+)\s*\|", txt.split("## 附录 C", 1)[-1], re.M)
+    最新 = 修订[-1] if 修订 else None
+    if not 标题版:
+        问题.append("标题缺版本号")
+    elif 最新 and 标题版 != 最新:
+        问题.append(f"标题版本 {标题版} 与附录 C 最新修订 {最新} 不一致")
+
+    摘要.append(f"{宪章名}；实现 {len(实现)} 项 / §5.3 声明 {len(声明)} 项；版本 {标题版}")
+    判定 = "PASS" if not 问题 else "FAIL"
+    记("C09", "架构宪章在库、章节与铁律齐备、§5.3 检查项与脚本实现一致（防文档与代码脱钩）",
+       判定, "；".join(摘要), "；".join(问题))
+
+
+def c10():
+    """发布产物体核验：最新 .vsix 内 LSP 副本与打包源逐字节一致、版本号与 package.json 同步。
+
+    设此项的由来：C06 只比对「编辑器/zhc-lsp」与「编辑器/zhc-vscode/zhc-lsp」两份打包源，
+    不含已构建的 .vsix 产物。一旦打包源更新而 vsix 未重打，产物内仍嵌旧版 LSP，
+    装上后编辑器侧静默失效——源码层全绿而发布件带缺陷，属 C06 的检查盲区。
+    """
+    import zipfile
+    ext = os.path.join(ZHC, "编辑器", "zhc-vscode")
+    条款 = ("发布产物体核验：最新 .vsix 内 zhc_lsp.py 与打包源逐字节一致、"
+            "vsix 版本与 package.json 同步、Skill 各渠道内包版本同号（防产物与源码分叉、防同渠道同次发版多号）")
+    源LSP = os.path.join(ext, "zhc-lsp", "zhc_lsp.py")
+    源包 = os.path.join(ext, "package.json")
+    源DAP = os.path.join(ext, "zhc-dap", "zhc_dap.py")
+    源脚本 = os.path.join(ext, "src", "extension.js")
+    if not (os.path.isfile(源LSP) and os.path.isfile(源包)):
+        记("C10", 条款, "FAIL", "打包源缺失", f"缺 {ext} 下 zhc-lsp/zhc_lsp.py 或 package.json")
+        return
+    vsixs = sorted(g for g in os.listdir(ext) if g.lower().endswith(".vsix"))
+    if not vsixs:
+        记("C10", 条款, "FAIL", "编辑器/zhc-vscode 下无 .vsix 产物", ext)
+        return
+
+    def 版本键(n):
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)\.vsix$", n, re.I)
+        return tuple(int(x) for x in m.groups()) if m else (-1, -1, -1)
+
+    最新 = max(vsixs, key=版本键)
+    源sha = sha(源LSP)
+    源版 = json.load(io.open(源包, encoding="utf-8")).get("version")
+    内sha = 内版 = None
+    问题 = []
+    try:
+        with zipfile.ZipFile(os.path.join(ext, 最新)) as z:
+            内件 = [n for n in z.namelist()
+                    if n.replace("\\", "/").endswith("extension/zhc-lsp/zhc_lsp.py")]
+            if not 内件:
+                问题.append("vsix 内无 extension/zhc-lsp/zhc_lsp.py")
+            else:
+                内sha = hashlib.sha256(z.read(内件[0])).hexdigest()
+            包件 = [n for n in z.namelist()
+                    if n.replace("\\", "/").endswith("extension/package.json")]
+            if not 包件:
+                问题.append("vsix 内无 extension/package.json")
+            else:
+                内版 = json.loads(z.read(包件[0]).decode("utf-8")).get("version")
+            # --- 子核验：调试接入面（0.2.9 起）产物内必须带上适配器与已注册的扩展脚本 ---
+            # 由来：debuggers 贡献点、DAP 适配器都在纯源码层，源码检查全绿也拦不住「重打时漏了 zhc-dap/
+            # 目录」或「装了旧版无调试能力却当最新发布」这类产物级缺陷，故一律进产物核验。
+            内调试 = None
+            if 包件:
+                内清单 = json.loads(z.read(包件[0]).decode("utf-8"))
+                内调试 = (内清单.get("contributes") or {}).get("debuggers") or []
+                激 = 内清单.get("activationEvents") or []
+                if not 内调试:
+                    问题.append("vsix 内 package.json 未声明 contributes.debuggers（发布件不带调试能力）")
+                elif (内调试[0] or {}).get("type") != "zhc":
+                    问题.append(f"vsix 内 debuggers[0].type={(内调试[0] or {}).get('type')}，应为 zhc")
+                if "onDebug:zhc" not in 激:
+                    问题.append("vsix 内 activationEvents 缺 onDebug:zhc")
+            内DAP件 = [n for n in z.namelist()
+                       if n.replace("\\", "/").endswith("extension/zhc-dap/zhc_dap.py")]
+            内DAP = None
+            if not 内DAP件:
+                问题.append("vsix 内无 extension/zhc-dap/zhc_dap.py（调试适配器未随包分发）")
+            else:
+                内DAP = hashlib.sha256(z.read(内DAP件[0])).hexdigest()
+            内脚本件 = [n for n in z.namelist()
+                        if n.replace("\\", "/").endswith("extension/src/extension.js")]
+            内脚本 = None
+            if not 内脚本件:
+                问题.append("vsix 内无 extension/src/extension.js")
+            else:
+                内脚本 = hashlib.sha256(z.read(内脚本件[0])).hexdigest()
+            脏件 = [n for n in z.namelist()
+                    if "_bak" in n or "__pycache__" in n or n.lower().endswith(".pyc")
+                    or "/历史产物/" in n.replace("\\", "/")]
+            if 脏件:
+                问题.append("vsix 内含备份/缓存残留：" + "、".join(脏件[:3]) +
+                          (f" 等 {len(脏件)} 件" if len(脏件) > 3 else ""))
+    except Exception as e:  # noqa: BLE001 —— 产物损坏须如实上报，不得静默放过
+        问题.append("vsix 不可读：" + str(e))
+
+    if 内sha and 内sha != 源sha:
+        问题.append(f"vsix 内 LSP 与打包源不一致（内 {内sha[:12]} / 源 {源sha[:12]}），须重打 vsix")
+    if 内版 and 源版 and 内版 != 源版:
+        问题.append(f"vsix 版本 {内版} 与 package.json {源版} 不同步，须重打 vsix")
+    源DAPsha = sha(源DAP) if os.path.isfile(源DAP) else None
+    源脚本sha = sha(源脚本) if os.path.isfile(源脚本) else None
+    if not 源DAPsha:
+        问题.append("打包源缺 zhc-dap/zhc_dap.py，调试适配器无源可分发")
+    elif 内DAP and 内DAP != 源DAPsha:
+        问题.append(f"vsix 内 DAP 适配器与打包源不一致（内 {内DAP[:12]} / 源 {源DAPsha[:12]}），须重打 vsix")
+    if not 源脚本sha:
+        问题.append("打包源缺 src/extension.js")
+    elif 内脚本 and 内脚本 != 源脚本sha:
+        问题.append(f"vsix 内 extension.js 与打包源不一致（内 {内脚本[:12]} / 源 {源脚本sha[:12]}），须重打 vsix")
+
+    # --- 子核验 3：Skill 各渠道内包版本同号（skill / skillhub / clawhub 各自内部核同号） ---
+    # 由来：1.0.5 发布时 skill 走 1.0.5、skillhub 文档版走自有序列 1.0.3，同一次发版出现两个号，
+    # 核对时须先判「这个号属哪条序列」。文档目录不含内核脚本、不进包体，故无任何产物级检查会拦住它，
+    # 只能在此显式核验。缺 SKILL.md 或读不到版本号同样判 FAIL（不静默放过）。
+    # 1.9 调整（2026-11-16，授权 A）：ClawHub 渠道许可条款弱化为 MIT-0 + 归属声明、skillhub.cn 保留
+    # 完整《老孟中文编程许可条款》，两渠道包体自此合法分叉、版本号随之分叉。判据由「跨渠道四目录
+    # 一律同号」改为「同一渠道内各包必须同号，跨渠道允许不同号（号差仅记入摘要，不判 FAIL）」；
+    # 渠道内分叉、渠道缺包、SKILL.md 缺版本仍一律 FAIL。与最新分发包名版本的对齐要求同步取消
+    # （ZIP 交付序列已于 1.0.11 终止，两渠道改用目录真源直接发版）。
+    分发根 = os.path.join(ZHC, "分发")
+    渠道期望 = [("skill", 2), ("skillhub", 4), ("clawhub", 4)]
+    目版 = {}
+    包总数 = 0
+    提示 = []
+    for 渠道, 期望数 in 渠道期望:
+        根 = os.path.join(分发根, 渠道)
+        if not os.path.isdir(根):
+            问题.append(f"缺 {渠道}/ 渠道目录")
+            continue
+        子包 = sorted(g for g in os.listdir(根) if os.path.isdir(os.path.join(根, g)))
+        if len(子包) != 期望数:
+            问题.append(f"{渠道}/ 下包目录 {len(子包)} 个（应为 {期望数}）：" + "、".join(子包))
+        渠道版 = {}
+        for 包 in 子包:
+            文 = os.path.join(根, 包, "SKILL.md")
+            标签 = f"{渠道}/{包}"
+            if not os.path.isfile(文):
+                问题.append(f"{标签} 缺 SKILL.md")
+                continue
+            m = re.search(r"^\s*version:\s*([0-9]+\.[0-9]+\.[0-9]+)", io.open(文, encoding="utf-8").read(), re.M)
+            if not m:
+                问题.append(f"{标签}/SKILL.md 无 metadata.version")
+                continue
+            渠道版[包] = m.group(1)
+            包总数 += 1
+            # README 若声明版本，必须与 SKILL.md 同步（防只改一处）
+            读 = os.path.join(根, 包, "README.md")
+            if os.path.isfile(读):
+                r = io.open(读, encoding="utf-8").read()
+                m2 = (re.search(r"\|\s*技能版本\s*\|\s*([0-9]+\.[0-9]+\.[0-9]+)", r)
+                      or re.search(r"Skill 版本\s*([0-9]+\.[0-9]+\.[0-9]+)", r))
+                if m2 and m2.group(1) != m.group(1):
+                    问题.append(f"{标签}：SKILL.md {m.group(1)} 与 README {m2.group(1)} 不一致")
+        if 渠道版:
+            # 强制项：同一渠道内各包必须同处一个发布列（MAJOR.MINOR）——这才是「防同渠道多序列」的实质
+            列 = sorted({v.rsplit(".", 1)[0] for v in 渠道版.values()})
+            if len(列) > 1:
+                问题.append(f"{渠道}/ 内各包不在同一发布列（MAJOR.MINOR）但号：" +
+                          "、".join(f"{k}={v}" for k, v in 渠道版.items()))
+            elif len(set(渠道版.values())) > 1:
+                # 提示项：同一发布列内补丁位可因单包内容变更独立递增（1.0.13 期 skillhub 只修 zhc/agent
+                # 的对外披露错误、授权 A 只升携许可改动的包，属正常），不判 FAIL，但记入提示待下次发版对齐
+                提示.append(f"{渠道}/ 内各包补丁位不同号（同一发布列 {列[0]}）：" +
+                          "、".join(f"{k}={v}" for k, v in 渠道版.items()))
+            目版[渠道] = 渠道版
+    # 分发包版本仅作参考展示：ZIP 序列已止于 1.0.11，不再要求与渠道真源版本对齐
+    包版 = None
+    try:
+        台账 = json.load(io.open(os.path.join(ZHC, "推理", "冻结", "清单.json"), encoding="utf-8"))
+        dist = [v for v in 台账.get("版本", []) if str(v.get("版本", "")).startswith("ZHC-DIST-")]
+        if dist:
+            名 = ((dist[-1].get("包") or [{}])[0].get("文件") or "").replace("\\", "/").split("/")[-1]
+            m3 = re.search(r"([0-9]+\.[0-9]+\.[0-9]+)\.zip$", 名)
+            包版 = m3.group(1) if m3 else None
+    except Exception as e:  # noqa: BLE001
+        问题.append("台账不可读，无法核对分发包版本：" + str(e))
+
+    def _渠道串(c, v):
+        版 = sorted(set(v.values()))
+        if len(版) == 1:
+            return f"{c} 同号 {版[0]}"
+        列 = sorted({x.rsplit(".", 1)[0] for x in 版})
+        if len(列) == 1:
+            return f"{c} 列 {列[0]}.x 补丁 " + "/".join(x.rsplit(".", 1)[1] for x in 版)
+        return f"{c} 发布列分叉 " + "/".join(版)
+
+    渠道摘要 = "；".join(_渠道串(c, v) for c, v in 目版.items())
+    摘要 = (f"最新产物 {最新}；内 LSP {str(内sha)[:12]} / 源 {源sha[:12]}；"
+            f"版本 vsix {内版} / package.json {源版}；"
+            f"Skill {包总数} 包 → {渠道摘要}；ZIP 分发包（历史序列）{包版}")
+    记("C10", 条款, "FAIL" if 问题 else ("WARN" if 提示 else "PASS"), 摘要,
+       "；".join(问题 + 提示))
+
+
+# ------------------------------------------------- C11 四目录口径 ≡ 冻结契约
+def c11():
+    """Skill 四目录的语言面计数必须与冻结契约实测同值，且两渠道参考件同源。
+
+    设此项的由来：1.0.5 发布后四个目录分成两派——`skill/` 写「关键字 72」、`skillhub/`
+    写「关键字 44」，references 头部契约还停在 `ZHC-LANG-1.4` / `1.0`。两派数字都能在契约里
+    找到出处（72 是保留词总数、44 是纯关键字），所以没有任何既有检查会把它当错误抓出来：
+    C10 只核版本号是否同号，C02 / C05 只核契约与编译器，文档里写的数字无人复核。
+    故此项把「文档写的数 == 契约实测的数」变成机检。
+
+    刻意不硬编码 44 / 72 / 39：真值一律从契约件现算，契约一变而文档不改即 FAIL。
+    这样它才是核验，不是把 1.0.6 的结论抄进代码里再自己夸自己通过。
+    """
+    条款 = ("Skill 四目录口径 ≡ 冻结契约：references 头部五项计数与契约实测同值、"
+            "契约版本已追平当前版、README 语言规模行与 SKILL 计数标题不与之矛盾、"
+            "两渠道 references 同源（防文档数字凭记忆写、防一边改了另一边忘）")
+    if not os.path.isfile(契约):
+        记("C11", 条款, "FAIL", "契约件缺失", 契约)
+        return
+    try:
+        契 = json.load(io.open(契约, encoding="utf-8"))
+        语 = 契["①语法集"]
+        组 = 语["分组"]
+        全表 = 语["关键字全表"]
+        内置数 = int(契["②内置函数表"]["总数"])
+        内置条 = 契["②内置函数表"]["条目"]
+        类型数 = len(语["类型映射"])
+        码位 = len(契["③错误结构"]["已落地码位"])
+        契约版 = str(契.get("契约族版本") or "")
+    except Exception as e:  # noqa: BLE001 —— 契约不可解析须如实上报
+        记("C11", 条款, "FAIL", "契约件不可解析", str(e))
+        return
+
+    # 关键字全表 72 实为「保留词表」：44 个纯关键字（43 组内 ＋ 未入组的「空」）
+    # ＋ 28 个同属保留词的内置函数名。故纯关键字不能直接取全表条数——1.0.5 把 72 当
+    # 「关键字」写进文档、再与「内置 39」并列，根因就在这一层没拆开。
+    # 另有一处易错：`输入` 既是关键字又在内置函数表内，全表中只出现一次，须只计一次。
+    内置集 = set(内置条)
+    组内 = sum(len(v) for v in 组.values())
+    组项 = set()
+    for v in 组.values():
+        组项 |= set(v)
+    组外 = [w for w in 全表 if w not in 组项]
+    组外内置 = [w for w in 组外 if w in 内置集]
+    组外纯 = [w for w in 组外 if w not in 内置集]
+    纯关键字 = 组内 + len(组外纯)
+    保留词 = len(全表)
+    实 = {"关键字": 纯关键字, "保留词": 保留词, "内置": 内置数,
+          "类型": 类型数, "错误码": 码位}
+
+    问题 = []
+    # 契约自身必须自洽，否则下面的比对基准就是假的
+    if len(内置条) != 内置数:
+        问题.append(f"契约自身不自洽：②内置函数表.总数 {内置数} 与条目数 {len(内置条)} 不等")
+    乱入 = [w for w in 组外纯 if w != "空"]
+    if 乱入:
+        问题.append(f"关键字全表存在既未分组、又非内置名、又非「空」的项：{乱入[:6]}")
+    if 纯关键字 + len(组外内置) != 保留词:
+        问题.append(f"契约自身不自洽：纯关键字 {纯关键字} ＋ 组外内置名 {len(组外内置)} "
+                    f"≠ 保留词 {保留词}")
+    if 组项 & 内置集 and len(组项 & 内置集) != 1:
+        问题.append(f"组内关键字与内置名交叠异常：{sorted(组项 & 内置集)[:6]}（预期仅「输入」）")
+
+    四目录 = [os.path.join("skill", "laomeng-zhc"),
+              os.path.join("skill", "laomeng-zhc-agent"),
+              os.path.join("skillhub", "laomeng-zhc"),
+              os.path.join("skillhub", "laomeng-zhc-agent")]
+    分发根 = os.path.join(ZHC, "分发")
+    现版 = "ZHC-LANG-" + (契约版 or "1.6")
+    # 匹配任意 ZHC-LANG-1.x，再与现版比对：1.6 之前此处写的是 `1\.[0-4]`，
+    # 只能抓 1.0~1.4，切到 1.6 后若某目录仍写 1.5 会漏抓（假绿）。改成「凡不是现版就报」，
+    # 此后每加一版都不必再回来改这条正则。
+    旧版式 = re.compile(r"ZHC-LANG-1\.\d+")
+    口径件 = {}
+    参考件 = {}
+
+    for 目 in 四目录:
+        标签 = 目.replace(os.sep, "/")
+        根 = os.path.join(分发根, 目)
+
+        # --- 1. references/快速参考.md 头部口径行（四目录最核心的对外表述） ---
+        快 = os.path.join(根, "references", "快速参考.md")
+        if not os.path.isfile(快):
+            问题.append(f"{标签} 缺 references/快速参考.md")
+        else:
+            参考件[标签] = sha(快)
+            头 = "\n".join(io.open(快, encoding="utf-8").read().split("\n")[:6])
+            口径件[标签] = 头
+            if 现版 not in 头:
+                问题.append(f"{标签}/references 头部未声明契约 {现版}")
+            旧 = 旧版式.search(头)
+            if 旧 and 旧.group(0) != 现版:
+                问题.append(f"{标签}/references 头部声明的契约非当前版：{旧.group(0)} ≠ {现版}")
+            for 名, 值 in 实.items():
+                if not re.search(rf"{名}\s*{值}(?!\d)", 头):
+                    问题.append(f"{标签}/references 头部「{名}」未按实测写作 {值}")
+
+        # --- 2. README 语言规模行 ---
+        读 = os.path.join(根, "README.md")
+        if os.path.isfile(读):
+            行 = [l for l in io.open(读, encoding="utf-8").read().split("\n")
+                  if "关键字" in l and "保留词" in l]
+            if not 行:
+                问题.append(f"{标签}/README.md 无同时含「关键字」「保留词」的语言规模行")
+            else:
+                合 = " ".join(行)
+                for 名 in ("关键字", "保留词"):
+                    if not re.search(rf"{名}\s*{实[名]}(?!\d)", 合):
+                        问题.append(f"{标签}/README 语言规模行「{名}」未按实测写作 {实[名]}")
+                if not re.search(rf"内置(?:函数)?\s*{实['内置']}(?!\d)", 合):
+                    问题.append(f"{标签}/README 语言规模行「内置」未按实测写作 {实['内置']}")
+
+        # --- 3. SKILL.md：凡自行声明计数处一律核值（存在即须对，不强制存在） ---
+        技 = os.path.join(根, "SKILL.md")
+        if os.path.isfile(技):
+            文 = io.open(技, encoding="utf-8").read()
+            for 标题, 名 in (("关键字", "关键字"), ("内置函数", "内置")):
+                for m in re.finditer(rf"^##\s*{标题}（\s*(\d+)", 文, re.M):
+                    if int(m.group(1)) != 实[名]:
+                        问题.append(f"{标签}/SKILL.md 标题「{标题}（{m.group(1)}」与实测 {实[名]} 不符")
+            for m in re.finditer(r"语言面计数[:：](.+)", 文):
+                段 = m.group(1)
+                for 名, 词 in (("关键字", "关键字"), ("保留词", "保留词"),
+                               ("内置", "内置函数"), ("类型", "类型名"), ("错误码", "错误码")):
+                    if not re.search(rf"{词}\s*{实[名]}(?!\d)", 段):
+                        问题.append(f"{标签}/SKILL.md 语言面计数行「{词}」未按实测写作 {实[名]}")
+
+    # --- 4. 两渠道参考件同源（skill/ 与 skillhub/ 是同一份内容的两条投放渠道） ---
+    if len(set(参考件.values())) > 1:
+        问题.append("四目录 references/快速参考.md 不同源：" +
+                    "、".join(f"{k}={v[:12]}" for k, v in 参考件.items()))
+    全量件 = {}
+    全量名 = f"契约_{契约版 or '1.6'}_全量参考.md"
+    for 目 in 四目录:
+        标签 = 目.replace(os.sep, "/")
+        p = os.path.join(分发根, 目, "references", 全量名)
+        if not os.path.isfile(p):
+            # 1.6 之前此处文件名写死 契约_1.5_全量参考.md，切契约后仍去核 1.5 件，
+            # 1.6 件即使缺失或不同源也照样 PASS（假绿）。改为随契约版动态取名，缺件即 FAIL。
+            问题.append(f"{标签}/references 缺全量参考件 {全量名}（须与当前契约同版同源）")
+        else:
+            全量件[标签] = sha(p)
+    if len(全量件) == len(四目录) and len(set(全量件.values())) > 1:
+        问题.append(f"四目录 references/{全量名} 不同源：" +
+                    "、".join(f"{k}={v[:12]}" for k, v in 全量件.items()))
+
+    实串 = " / ".join(f"{k} {v}" for k, v in 实.items())
+    摘要 = (f"契约实测 {实串}（组内 {组内} ＋ 组外纯关键字 {len(组外纯)}；"
+            f"另组外 {len(组外内置)} 项为同属保留词的内置名、「输入」两表兼属只计一次）；"
+            f"四目录口径 {'一律同值' if not any('口径' in x or '头部' in x for x in 问题) else '存在偏差'}；"
+            f"references 同源 {len(set(参考件.values())) == 1 and len(参考件) == 4}"
+            f"（全量件 {全量名} {len(全量件)}/4、同源 {len(全量件) == 4 and len(set(全量件.values())) == 1}）")
+    记("C11", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
+# ------------------------------------------------- C12 对外交付清单 ≡ 磁盘实物
+def c12():
+    """说明.md 第二节交付清单的顶层条目必须与 分发/ 磁盘实物双向一一对应。
+
+    设此项的由来：C09 只核宪章章节与 §5.3 实现是否一致、C11 只核四目录 references /
+    README / SKILL.md 的数字口径，而「说明.md 第二节交付清单写得对不对」从来不在任何
+    机检范围内。1.0.4 → 1.0.6 连续三轮发行，清单顶层条目都停在旧版而无人察觉——
+    发现它的唯一途径是人工逐条比对，即最不可靠的路径。清单是对外交付面的索引，
+    索引错则交付无凭（用户照着清单找件，找的是旧号），故把「清单 ≡ 实物」变成机检。
+
+    真值一律现算：条目集合取自磁盘 os.listdir，台账版本取自冻结台账末条 ZHC-DIST，
+    此处不硬编码任何文件名或件数，否则本项就退化为把 1.0.6 的现状抄进代码。
+    """
+    条款 = ("对外交付清单 ≡ 磁盘实物：说明.md 第二节目录树顶层条目与 分发/ 实际项双向一一对应、"
+            "通配条目声明件数与实盘相符、当前发布件标记与冻结台账末条 ZHC-DIST 包名集合一致"
+            "（防清单停旧版、防盘上有件而清单无名）")
+    分发根 = os.path.join(ZHC, "分发")
+    说明件 = os.path.join(分发根, "说明.md")
+    if not os.path.isfile(说明件):
+        记("C12", 条款, "FAIL", "分发/说明.md 缺失，交付清单无从核验", 说明件)
+        return
+    文 = io.open(说明件, encoding="utf-8").read()
+    段 = 文.split("## 二、交付清单", 1)
+    if len(段) != 2:
+        记("C12", 条款, "FAIL", "说明.md 缺「## 二、交付清单」章节", "")
+        return
+    块 = re.search(r"```[A-Za-z0-9]*\s*\n(.*?)```", 段[1].split("\n## ", 1)[0], re.S)
+    if not 块:
+        记("C12", 条款, "FAIL", "交付清单章节内无目录树代码块", "")
+        return
+
+    普通, 目录, 通配, 区间 = [], [], [], []
+    问题 = []
+    for 行 in 块.group(1).split("\n"):
+        # 只取树根（分发/）的直接子级：行首即 ├── / └──；子级带 │ 或空格前导，不匹配
+        m = re.match(r"^(?:├──|└──)\s+(\S.*)$", 行)
+        if not m:
+            continue
+        切 = re.split(r"\s{2,}", m.group(1).strip(), 1)   # 名字与说明之间至少两空格
+        名 = 切[0].strip()
+        述 = 切[1].strip() if len(切) > 1 else ""
+        if not 名 or 名.rstrip("/") == "分发":
+            continue
+        # 树上通配条目把件数紧贴在名字后（`*-doc*.zip（8 件）`），须先剥下来并入说明栏，
+        # 否则名字里带着「（N 件）」去匹配磁盘，永远匹配不到。
+        件尾 = re.search(r"[（(]\s*\d+\s*件\s*[）)]\s*$", 名)
+        if 件尾:
+            述 = 件尾.group(0) + (" " + 述 if 述 else "")
+            名 = 名[:件尾.start()].strip()
+        if 名.endswith("/"):
+            目录.append((名.rstrip("/"), 述))
+        elif "*" in 名 or "?" in 名:
+            通配.append((名, 述))
+        elif "～" in 名 or "~" in 名:
+            q = re.match(r"^(.+?)(\d+\.\d+\.\d+)(\.[0-9A-Za-z]+)\s*[～~]\s*_?"
+                         r"(\d+\.\d+\.\d+)(\.[0-9A-Za-z]+)$", 名)
+            if not q:
+                问题.append(f"区间条目无法解析：{名}")
+                continue
+            if q.group(3) != q.group(5):
+                问题.append(f"区间条目两端后缀不同：{名}")
+                continue
+            区间.append((q.group(1), tuple(int(x) for x in q.group(2).split(".")),
+                         tuple(int(x) for x in q.group(4).split(".")), q.group(3)))
+        else:
+            if " " in 名:
+                问题.append(f"条目名含空格，无法判定文件名：{名}")
+                continue
+            普通.append((名, 述))
+
+    # 隐藏文件（.DS_Store / desktop.ini 一类）不进交付面，不计入实物
+    # 运行时缓存（__pycache__ / node_modules）由工具链随脚本执行自行增删，不是交付物。
+    # 若计入实物，本项结果将取决于「上次谁跑过什么脚本」，门禁随之失稳；故与隐藏文件同理
+    # 排除在对外交付面之外——这是收紧口径（少算噪声），不是放宽（不减任何真实交付件）。
+    _缓存 = {"__pycache__", "node_modules"}
+    盘 = sorted(g for g in os.listdir(分发根)
+                if not g.startswith(".") and g not in _缓存)
+    盘文件 = {g for g in 盘 if os.path.isfile(os.path.join(分发根, g))}
+    盘目录 = {g for g in 盘 if os.path.isdir(os.path.join(分发根, g))}
+    已登 = set()
+
+    for 名, _ in 普通:
+        if 名 in 盘文件:
+            已登.add(名)
+        else:
+            问题.append(f"清单列了磁盘上不存在的文件：{名}")
+    for 名, _ in 目录:
+        if 名 in 盘目录:
+            已登.add(名)
+        else:
+            问题.append(f"清单列了磁盘上不存在的目录：{名}/")
+
+    for 名, 述 in 通配:
+        m = re.search(r"[（(]\s*(\d+)\s*件", 述)
+        实 = [g for g in 盘文件 if fnmatch.fnmatch(g, 名)]
+        已登 |= set(实)
+        if not 实:
+            问题.append(f"通配条目「{名}」在磁盘上无匹配")
+        elif not m:
+            问题.append(f"通配条目「{名}」未声明件数（说明栏应写作「（N 件）」）")
+        elif int(m.group(1)) != len(实):
+            问题.append(f"通配条目「{名}」声明 {m.group(1)} 件，实盘 {len(实)} 件")
+
+    for 前, 左, 右, 后 in 区间:
+        实 = []
+        for g in 盘文件:
+            if not (g.startswith(前) and g.endswith(后)):
+                continue
+            中 = g[len(前):len(g) - len(后)]
+            if re.fullmatch(r"\d+\.\d+\.\d+", 中) and 左 <= tuple(int(x) for x in 中.split(".")) <= 右:
+                实.append(g)
+        已登 |= set(实)
+        if not 实:
+            问题.append(f"区间条目「{前}{'.'.join(str(x) for x in 左)}{后} ～ ...」在磁盘上无匹配")
+
+    未登 = sorted(g for g in 盘 if g not in 已登)
+    if 未登:
+        问题.append("磁盘有、清单无（实物未登记）：" + "、".join(未登))
+
+    # 当前发布件标记 ≡ 冻结台账末条 ZHC-DIST 的包名集合（防清单标错版本、防两包只标一件）
+    标 = {名 for 名, 述 in 普通 if "当前发布件" in 述}
+    台账包, 末条 = set(), None
+    try:
+        账 = json.load(io.open(台账, encoding="utf-8"))
+        dist = [v for v in 账.get("版本", []) if str(v.get("版本", "")).startswith("ZHC-DIST-")]
+        if dist:
+            末条 = dist[-1].get("版本")
+            for 包 in (dist[-1].get("包") or []):
+                名 = str(包.get("文件") or "").replace("\\", "/").split("/")[-1]
+                if 名:
+                    台账包.add(名)
+    except Exception as e:  # noqa: BLE001 —— 台账不可读须如实上报，不得静默放过
+        问题.append("台账不可读，无法核对当前发布件标记：" + str(e))
+    if not 台账包:
+        问题.append("冻结台账无 ZHC-DIST 条目，当前发布件标记无从核对")
+    elif 标 != 台账包:
+        问题.append("当前发布件标记与台账末条不符：清单 "
+                    f"{'、'.join(sorted(标)) or '（无）'} / 台账 {'、'.join(sorted(台账包))}")
+
+    # ---------------------------------------------- 交付面件的字节与指纹
+    # 名字对得上不等于内容对得上。1.0.18 期实测：清单里壳件的名字、位置全对，字节却停在
+    # 1.0 期基线 5881344 B，本项照样 PASS —— 因为本项此前只核「名字在不在盘」。对外交付面
+    # 的索引对了、内容账却错，用户照文档校验必然失败，故补这一层。
+    #
+    # 只取三处**结构化且为现态口径**的表格：本文第五节（完整性校验）、本文 21.4（组成与
+    # 指纹）、studio/说明.md 第一节（组成）。全文扫描会把十～二十四节的历次快照读数当成
+    # 现态依据，那是变更记录而非交付账，扫了只会误报。盘上无此件（历史件已归档）则跳过，
+    # 不判错——归档不等于造假。
+    核段 = []
+    for 起, 止, 签 in (("## 五、完整性校验", "## 六、", "说明.md 五、完整性校验"),
+                       ("### 21.4 组成与指纹", "### 21.5", "说明.md 21.4 组成与指纹")):
+        分 = 文.split(起, 1)
+        核段.append((签, 分[1].split(止, 1)[0] if len(分) == 2 else ""))
+    壳文p = os.path.join(分发根, "studio", "说明.md")
+    if os.path.isfile(壳文p):
+        壳文 = io.open(壳文p, encoding="utf-8").read()
+        if "## 一、组成" in 壳文:
+            核段.append(("studio/说明.md 一、组成", 壳文.split("## 一、组成", 1)[1].split("## 二、", 1)[0]))
+    表行 = re.compile(r"^\|\s*`?([^|`]+?)`?\s*\|\s*(\d{2,10})\s*\|(.*)$")
+    件索引 = {}
+    for 游, _, 件们 in os.walk(分发根):
+        for 一 in 件们:
+            件索引.setdefault(一, []).append(os.path.join(游, 一))
+    核数, 跳过 = 0, 0
+    for 出处, 段文 in 核段:
+        for 行 in 段文.splitlines():
+            m = 表行.match(行.strip())
+            if not m:
+                continue
+            名, 字数, 余 = m.group(1).strip(), int(m.group(2)), m.group(3)
+            印 = re.search(r"`([0-9a-fA-F]{8,64})`", 余)
+            if "/" in 名 or "\\" in 名:
+                候 = [os.path.join(分发根, *re.split(r"[/\\]", 名))]
+            else:
+                候 = 件索引.get(名, [])
+            候 = [c for c in 候 if os.path.isfile(c)]
+            if not 候:
+                跳过 += 1
+                continue
+            for c in 候:
+                核数 += 1
+                实字节 = os.path.getsize(c)
+                if 实字节 != 字数:
+                    问题.append(f"{出处} 登记 {名} 为 {字数} B，实盘 {实字节} B")
+                    continue
+                if 印:
+                    实印 = sha(c).upper()
+                    声 = 印.group(1).upper()
+                    if not (实印 == 声 if len(声) >= 64 else 实印.startswith(声)):
+                        问题.append(f"{出处} 登记 {名} 指纹 {声}，实盘 {实印}")
+
+    # ---------------------------------------------- 壳件三副本一性与台账声明
+    # 壳 exe 不进冻结面（ZHC-STUDIO-1.1「不冻结」只登记指纹与字节），但同一枚 exe 在工程内
+    # 存三处副本：分发/studio（对外交付）、target/release（构建产物）、工程根（开发直用）。
+    # 任一处落后一版，用户拿到就是旧壳；而本项正文只核「说明.md 登记值 ↔ 分发目录实盘」，
+    # target/release 与工程根都不在分发根下，从未进过任何机检范围。1.0 期「分发组成不一致」
+    # 挂账即由此遗留（1.0 条目登记 5881344 B，实盘已换 6020608 B 而无人察觉）。故在此核三副
+    # 本一性，并把台账末条 ZHC-STUDIO 的「不冻结」声明接上实盘。副本缺失只计跳过，不判错。
+    壳名 = "zhc-studio.exe"
+    三处 = [("分发/studio", os.path.join(分发根, "studio", 壳名)),
+            ("target/release", os.path.join(ZHC, os.pardir, "target", "release", 壳名)),
+            ("工程根", os.path.join(ZHC, 壳名))]
+    在盘 = [(签, q) for 签, q in 三处 if os.path.isfile(q)]
+    壳跳过 = len(三处) - len(在盘)
+    if len(在盘) >= 2:
+        基准签, 基准q = 在盘[0]
+        基准印 = sha(基准q).upper()
+        基准字节 = os.path.getsize(基准q)
+        核数 += len(在盘) - 1
+        for 签, q in 在盘[1:]:
+            印 = sha(q).upper()
+            字数2 = os.path.getsize(q)
+            if 字数2 != 基准字节 or 印 != 基准印:
+                问题.append(f"壳件副本不一：{基准签} {基准字节} B/{基准印[:8]}，"
+                            f"{签} {字数2} B/{印[:8]}（落后一版即用户拿到旧壳）")
+    # 台账末条 ZHC-STUDIO 的「不冻结」声明（截断前缀指纹 + 字节）须与实盘对得上
+    壳声明 = ""
+    try:
+        import json as _js
+        台p = os.path.join(ZHC, "推理", "冻结", "清单.json")
+        _d = _js.load(io.open(台p, encoding="utf-8"))
+        _壳们 = [x for x in _d.get("版本", []) if str(x.get("版本", "")).startswith("ZHC-STUDIO")]
+        if _壳们:
+            末壳 = _壳们[-1]
+            壳声明 = str(末壳.get("不冻结", ""))
+            if 在盘:
+                印首 = sha(在盘[0][1]).upper()
+                字首 = os.path.getsize(在盘[0][1])
+                声印 = re.search(r"([0-9a-fA-F]{16,64})", 壳声明)
+                声字 = re.search(r"(\d{6,10})\s*字节", 壳声明)
+                if 声印:
+                    核数 += 1
+                    if not 印首.lower().startswith(声印.group(1).lower()):
+                        问题.append(f"台账 {末壳['版本']} 声明壳指纹 {声印.group(1)}，实盘 {印首}")
+                if 声字:
+                    核数 += 1
+                    if int(声字.group(1)) != 字首:
+                        问题.append(f"台账 {末壳['版本']} 声明壳 {声字.group(1)} 字节，实盘 {字首} B")
+        else:
+            问题.append("冻结台账无 ZHC-STUDIO 条目，壳件声明无从核对")
+    except Exception as e:  # noqa: BLE001 —— 台账不可读须如实上报，不得静默放过
+        问题.append("壳件台账声明核对中断：" + str(e))
+
+    摘要 = (f"清单顶层 {len(普通) + len(目录) + len(通配) + len(区间)} 条"
+            f"（文件 {len(普通)} / 目录 {len(目录)} / 通配 {len(通配)} / 区间 {len(区间)}）；"
+            f"磁盘顶层 {len(盘)} 项、未登记 {len(未登)}；当前发布件 {len(标)} 件"
+            f"（台账末条 {末条}）；字节指纹复核 {核数} 件（盘上无件跳过 {跳过}）；"
+            f"壳件三副本在盘 {len(在盘)}/{len(三处)} 处" + (f"（缺 {壳跳过}）" if 壳跳过 else "")
+            + "、台账声明" + ("已核" if 壳声明 else "缺登记"))
+    记("C12", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
+# ------------------------------------------------- C13 契约计数字段自洽（口径消歧）
+def c13():
+    """契约 ①语法集 的计数字段必须与契约自身算术逐项相等，兼容别名必须等值。
+
+    设此项的由来：ZHC-LANG-1.6 之前 ①语法集 只有一个 `关键字总数` 字段，值 72 实为
+    保留词总数——字段名与值语义错位。下游照名直译，就把 72 当关键字数，再与「内置 39」
+    并列，28 个同属保留词的内置函数名被重复计数（1.0.5 四个目录分成「关键字 72」与
+    「关键字 44」两派，根因就在这一层）。1.0.5/1.0.6 只在文档层强制唯一表述、由 C11 兜底，
+    契约件的歧义字段一直挂着。1.6 起在契约层新增 保留词总数 / 纯关键字 / 组内关键字 /
+    组外纯关键字 / 字段口径 五个字段，把 关键字总数 降为兼容别名（只增不改）。
+
+    没有本项，这些字段只是「加进去了」：日后分组或内置函数表一变，字段可能悄悄过期，
+    而 C05 只核「编译器反射 ≡ 契约」、C11 只核「四目录文档 ≡ 契约」——两者都以契约为
+    基准，契约内部字段算错时它们会一起跟着错。故把算术闭合与别名等值也落成 FAIL 级机检。
+
+    真值一律现算，不硬编码 44 / 72 / 39：契约一变而字段不跟即 FAIL。
+    """
+    条款 = ("契约 ①语法集 计数字段自洽：纯关键字 = 组内关键字 ＋ 组外纯关键字、"
+            "保留词总数 = 纯关键字 ＋ 组外同属保留词的内置名数、"
+            "关键字总数（兼容别名）≡ 保留词总数 ≡ 关键字全表项数、"
+            "字段口径 齐备且唯一正解按实测书写")
+    if not os.path.isfile(契约):
+        记("C13", 条款, "FAIL", "契约件缺失", 契约)
+        return
+    try:
+        契 = json.load(io.open(契约, encoding="utf-8"))
+        语 = 契["①语法集"]
+        组 = 语["分组"]
+        全表 = 语["关键字全表"]
+        内置数 = int(契["②内置函数表"]["总数"])
+        内置条 = 契["②内置函数表"]["条目"]
+        类型数 = len(语["类型映射"])
+        码位 = len(契["③错误结构"]["已落地码位"])
+        契约版 = str(契.get("契约族版本") or "")
+    except Exception as e:  # noqa: BLE001 —— 契约不可解析须如实上报
+        记("C13", 条款, "FAIL", "契约件不可解析", str(e))
+        return
+
+    内置集 = set(内置条)
+    组项 = set()
+    for v in 组.values():
+        组项 |= set(v)
+    组内 = sum(len(v) for v in 组.values())
+    组外 = [w for w in 全表 if w not in 组项]
+    组外内置 = [w for w in 组外 if w in 内置集]
+    组外纯 = [w for w in 组外 if w not in 内置集]
+    纯 = 组内 + len(组外纯)
+    保留 = len(全表)
+    实 = {"纯关键字": 纯, "组内关键字": 组内,
+          "组外纯关键字": len(组外纯), "保留词总数": 保留}
+
+    问题 = []
+    必备 = ("保留词总数", "纯关键字", "组内关键字", "组外纯关键字", "字段口径")
+    缺 = [k for k in 必备 if k not in 语]
+    if 缺:
+        问题.append("①语法集 缺消歧字段：" + "、".join(缺) +
+                    "（ZHC-LANG-1.6 起必备；字段被删即回退到歧义契约）")
+    for 名, 值 in 实.items():
+        if 名 in 语 and 语[名] != 值:
+            问题.append(f"①语法集.{名} = {语[名]}，按契约自身现算应为 {值}")
+    if "关键字总数" not in 语:
+        问题.append("①语法集 缺兼容别名 关键字总数（旧字段不得删除，只增不改）")
+    elif 语["关键字总数"] != 保留:
+        问题.append(f"兼容别名 关键字总数 {语['关键字总数']} ≠ 保留词总数 {保留}（别名必须等值）")
+
+    口 = 语.get("字段口径")
+    if not isinstance(口, dict):
+        问题.append("①语法集.字段口径 缺失或非对象")
+    else:
+        for k in ("唯一正解", "别名", "禁写"):
+            if not str(口.get(k) or "").strip():
+                问题.append(f"字段口径.{k} 为空")
+        正 = str(口.get("唯一正解") or "")
+        for 名, 值 in (("关键字", 纯), ("保留词", 保留), ("内置", 内置数),
+                       ("类型", 类型数), ("错误码", 码位)):
+            if not re.search(rf"{名}\s*{值}(?!\d)", 正):
+                问题.append(f"字段口径.唯一正解 未按实测写作「{名} {值}」")
+        别 = 口.get("别名")
+        if isinstance(别, dict):
+            for k in ("关键字总数", "关键字全表"):
+                if k not in 别:
+                    问题.append(f"字段口径.别名 未登记兼容别名 {k}")
+        elif 别 is not None:
+            问题.append("字段口径.别名 应为对象（字段名 → 说明）")
+
+    摘要 = (f"契约 {契约版}：纯关键字 {语.get('纯关键字')}"
+            f"（组内 {组内} ＋ 组外纯 {len(组外纯)}）/ 保留词总数 {语.get('保留词总数')}"
+            f"（契约现算 {保留}）/ 别名 关键字总数 {语.get('关键字总数')}；"
+            f"另组外 {len(组外内置)} 项为同属保留词的内置名；"
+            f"内置 {内置数} / 类型 {类型数} / 错误码 {码位}；"
+            f"精确度 {纯} + {len(组外内置)} = {纯 + len(组外内置)} "
+            f"{'==' if 纯 + len(组外内置) == 保留 else '!='} {保留}")
+    记("C13", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
+# ------------------------------------------- C14 发布打包「禁静默降级」闸门在位
+def c14():
+    """发布打包脚本必须带「禁静默降级」闸门，且闸门本身可被机检。
+
+    设此项的由来：R24 只修好了「这一次签名走主路径」，没解决「以后错不错得掉」——
+    证书主题写错、证书被移出 CurrentUser\\My、或换机出库时，按主题取指纹() 照样安静
+    返回空串，脚本会照旧降级到 PowerShell 并成功出库，清单「工具」字段悄悄由
+    signtool 变成 ps。降级成了默认行为，签名主路径的修复就只生效一次。
+
+    故把闸门落成 FAIL 级机检：参数齐备且回退开关默认关闭、闸门判定引用该开关、
+    位置在水印嵌入之后签名之前、取指纹失败以前置码终止并给出显式指纹指引、
+    三档回退（signtool → PowerShell → 中止码）语义仍在、三份文档同源登记。
+
+    判据一律从脚本与文档现读，不硬编码字节数、行号与行文措辞——脚本重构只要语义
+    在位仍 PASS；反之把闸门删掉、把回退开关改成默认允许、或只改代码不补文档即 FAIL。
+    """
+    条款 = ("发布打包脚本的「禁静默降级」闸门在位且语义完整：`--证书指纹` 与 `--允许签名回退` 两参数齐备、"
+            "回退开关默认关闭、闸门判定引用该开关、位置在水印嵌入之后签名之前、"
+            "取指纹失败以前置码终止并给出显式指纹指引、三档回退语义保留、三份文档同源登记")
+    打包 = os.path.join(ZHC, "方案", "工具", "打包_内核分发.py")
+    if not os.path.isfile(打包):
+        记("C14", 条款, "FAIL", "打包脚本缺失", 打包)
+        return
+    源 = io.open(打包, encoding="utf-8").read()
+    问题 = []
+
+    def _调用段(文, 起):
+        """从 add_argument 起点做括号配平取完整调用段，避免只看一行而漏掉续行参数。"""
+        深 = 0
+        for i in range(起, len(文)):
+            c = 文[i]
+            if c == "(":
+                深 += 1
+            elif c == ")":
+                深 -= 1
+                if 深 == 0:
+                    return 文[起:i + 1]
+        return 文[起:起 + 400]
+
+    # ① 两个参数必须在 argparse 里真实存在；回退开关必须是 store_true 且不得再叠 default=True，
+    #    否则「默认不允许」被悄悄翻成「默认允许」，闸门等于形同虚设（首版只查 store_true 曾漏放此例）
+    m_核 = re.search(r'add_argument\(\s*"--证书指纹"', 源)
+    m_退 = re.search(r'add_argument\(\s*"--允许签名回退"', 源)
+    段退 = _调用段(源, m_退.start()) if m_退 else ""
+    if not m_核:
+        问题.append("缺参数 --证书指纹（显式指纹是签名主路径唯一可复核入口）")
+    if not m_退:
+        问题.append("缺参数 --允许签名回退（无此开关即无「默认不允许降级」语义）")
+    else:
+        if "store_true" not in 段退:
+            问题.append("--允许签名回退 非 store_true（默认值不为 False 即等于默认允许降级）")
+        if re.search(r"default\s*=\s*True", 段退):
+            问题.append("--允许签名回退 叠加 default=True（回退由「默认禁止」翻成「默认允许」）")
+
+    # ② 闸门判定条件本身：有 signtool 且无显式指纹且未允许回退，才轮到取指纹与拦截
+    门 = re.search(r"if\s+signtool\s+and\s+not\s+显式指纹\s+and\s+not\s+"
+                  r"(?:getattr\(\s*args\s*,\s*[\"']允许签名回退[\"']\s*(?:,\s*False\s*)?\)"
+                  r"|args\.允许签名回退)", 源)
+    位闸 = 门.start() if 门 else -1
+    if not 门:
+        问题.append("闸门判定缺失：未见「有 signtool 且无显式指纹且未允许回退」三条件同时成立的判定")
+
+    # ③ 位置：水印嵌入 → 闸门 → 签名，倒置或缺失都算闸门失位（先签名后判等于没判）
+    位水印 = 源.find("水印嵌入(目标")
+    位签名 = 源.find("签名(目标")
+    if 位水印 < 0:
+        问题.append("未找到水印嵌入调用，无法确认闸门位于水印之后")
+    if 位签名 < 0:
+        问题.append("未找到签名调用，无法确认闸门位于签名之前")
+    if 门 and 位水印 >= 0 and 位签名 >= 0 and not (位水印 < 位闸 < 位签名):
+        问题.append("闸门位置不在「水印嵌入之后、签名之前」"
+                    f"（水印 {位水印} / 闸门 {位闸} / 签名 {位签名}）")
+
+    # ④ 拦截必须终止且可复现：return 2 + 文案指明 --证书指纹
+    if 门:
+        止 = 位签名 if 位签名 > 位闸 else 位闸 + 1200
+        段 = 源[位闸:止]
+        if not re.search(r"return\s+2\b", 段):
+            问题.append("闸门拦截后未以前置码 return 2 终止（按主题取不到指纹仍会继续出库）")
+        if "--证书指纹" not in 段:
+            问题.append("闸门拦截文案未指引 --证书指纹（读者无法从报错直接复现）")
+
+    # ⑤ 三档回退语义：signtool 主路径（/sha1）→ PowerShell 第二档 → 中止码
+    def _切片起止(起标记, 止标记):
+        起 = 源.find(起标记)
+        止 = 源.find(止标记)
+        if 起 < 0 or 止 < 0 or 止 <= 起:
+            return None
+        return 源[起:止]
+
+    体 = _切片起止("def 签名(", "def main(")
+    if 体 is None:
+        问题.append("签名() 或 main() 定义缺失，三档回退无从核验")
+        体 = ""
+    # 只判「/sha1 是否出现」会被两处出现互相掩盖：必须分别核「显式指纹 → /sha1」
+    # 与「按主题补指纹 → /sha1」两条绑定，且 /n 只能排在 /sha1 之后作兜底
+    if not re.search(r"[\"']/sha1[\"']\s*,\s*证书指纹", 体):
+        问题.append("签名() 缺「显式 --证书指纹 → /sha1」绑定（给了指纹却不走指纹签名）")
+    if not re.search(r"[\"']/sha1[\"']\s*,\s*补指纹", 体):
+        问题.append("签名() 缺「按主题补指纹 → /sha1」绑定（取到的指纹未被用于签名）")
+    位sha = 体.find('"/sha1"')
+    位n = 体.find('"/n"')
+    if 位sha >= 0 and 位n >= 0 and 位n < 位sha:
+        问题.append("签名() 把按主题 /n 全等匹配置于 /sha1 之前（Subject 带 O=/C= 时必然失败且失败仍 rc=0）")
+    if "def 签名_ps(" not in 源:
+        问题.append("PowerShell 回退档缺失（签名_ps 未定义）")
+    elif not re.search(r"签名_ps\(", 体):
+        问题.append("签名() 内未调用签名_ps（第二档回退断裂，signtool 失败即直接中止）")
+    if not re.search(r"return\s+4\b", 源):
+        问题.append("签名失败中止码缺失（未见 return 4，降级失败可能被当成成功继续登记）")
+
+    # ⑥ 退出码契约：脚本头须登记闸门拦截码与签名中止码，否则码值只能靠读代码猜
+    m_码 = re.search(r"退出码[:：]([^\n]*)", 源[:1500])
+    if not m_码:
+        问题.append("脚本头缺退出码声明（闸门拦截码与签名中止码须有书面契约）")
+    else:
+        for 码 in ("2", "4"):
+            if not re.search(rf"(?<!\d){码}(?!\d)", m_码.group(1)):
+                问题.append(f"退出码声明未登记 {码}（闸门拦截 / 签名中止码未成契约）")
+
+    # ⑦ 文档同源：代码改了而文档不登，下一个人只能靠读代码才知道有这道闸门。
+    #   只判「全文出现关键词」不够——关键词散落在别处也算命中，故要求**同一条目/同一小节内**
+    #   三要素齐备：闸门名 + 两个参数名。首版只判关键词在场，曾漏放「条目被改、别处仍留词」一例。
+    要 = ("禁静默降级", "--证书指纹", "--允许签名回退")
+
+    def _齐备(段):
+        return all(k in 段 for k in 要)
+
+    文档 = (("方案/防逆向与防盗用_1.0.md", os.path.join(ZHC, "方案", "防逆向与防盗用_1.0.md"), "节"),
+            ("分发/说明.md", os.path.join(ZHC, "分发", "说明.md"), "节"),
+            ("方案/实现修订台账.md", os.path.join(ZHC, "方案", "实现修订台账.md"), "条"))
+    for 名, 路, 型 in 文档:
+        if not os.path.isfile(路):
+            问题.append(f"{名} 缺失，闸门无登记处")
+            continue
+        文 = io.open(路, encoding="utf-8").read()
+        if 型 == "节":
+            起集 = [m.start() for m in re.finditer(r"^###+ ", 文, re.M)]
+        else:
+            # 台账修订序列是表格体，条目以「| R<n> |」行起始
+            起集 = [m.start() for m in re.finditer(r"^\|\s*R\d+\s*\|", 文, re.M)]
+        if not 起集:
+            问题.append(f"{名} 无{'小节' if 型 == '节' else '修订条目'}结构，闸门无处登记")
+            continue
+        块 = [文[a:b] for a, b in zip(起集, 起集[1:] + [len(文)])]
+        if not any(_齐备(x) for x in 块):
+            缺 = "、".join(k for k in 要)
+            问题.append(f"{名} 无{'一节' if 型 == '节' else '一条'}同时登记「{缺}」（关键词散在别处不算登记）")
+
+    顺序 = "符合" if (门 and 位水印 >= 0 and 位签名 >= 0 and 位水印 < 位闸 < 位签名) else "待查"
+    摘要 = (f"打包脚本 {len(源.encode('utf-8'))} B：闸门条件{'在位' if 门 else '缺位'}、"
+            f"位置{顺序}（水印 {位水印} < 闸门 {位闸} < 签名 {位签名}）；"
+            f"回退开关{'默认关闭' if (段退 and 'store_true' in 段退 and 'default=True' not in 段退) else '待查'}；"
+            f"三档回退 signtool /sha1 → PowerShell → return 4；文档 {len(文档)} 处按条/节同源登记")
+    记("C14", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
+# ------------------------------------------- C15 分发出包「禁绕过门禁」守卫在位
+def c15():
+    """分发出包脚本必须让 `--no-gate` 出不进发布链路，且三层守卫本身可被机检。
+
+    设此项的由来：A15 把三处守卫写进了 build_skillhub_zip.py —— ① `_write_latest()`
+    只在 gate.rc == 0 时刷新 latest.txt；② `main()` 拦「`--no-gate` 且无 `--out`」与
+    「`--no-gate` 落 skillhub_cn\\build 之下」；③ manifest 写 publishable。但守卫起初只活在
+    代码里：在 C15 诞生之前，有人重写脚本顺手删掉一处，一致性门禁 50 项、架构自检
+    C01~C14 全都照样 PASS，脏包混进发布链路、最新指针被不可逆覆盖这两件事依旧可能发生。
+    故落成 FAIL 级机检——本项即该空档的封口。
+
+    自指防护：若有人把 c15() 整个删掉，C09 会立刻报「实现 14 项 / §5.3 声明 15 项」
+    并 FAIL、EXIT=1（已实测），也就是 C15 由 C09 反向看住，删检查项本身也会被抓。
+
+    判据一律从出包脚本与说明.md 现读，不硬编码行号与措辞：脚本重构但语义在位仍 PASS；
+    反之删守卫、或把拦截段挪到 out_dir 默认赋值之后（`out_dir is None` 永不成立，
+    `--no-gate` 会静默落进 build 区）、或把 `--no-gate` 分支的 rc 由 None 改成 0
+    （第二层守卫即失效）、或只改代码不补文档，一律 FAIL。
+    """
+    条款 = ("分发出包脚本的「禁绕过门禁」守卫三层在位且语义完整：`--no-gate` 参数存在且被门禁段引用、"
+            "`_write_latest()` 在 gate.rc != 0 时不刷新指针、`main()` 拦截「`--no-gate` 无 `--out`」"
+            "与「`--no-gate` 落 build 区」且拦截段早于 out_dir 默认赋值、`--no-gate` 分支 rc 置 None、"
+            "manifest 写 publishable；说明.md 按节同源登记")
+    出包 = os.path.join(ZHC, "分发", "build_skillhub_zip.py")
+    if not os.path.isfile(出包):
+        记("C15", 条款, "FAIL", "出包脚本缺失", 出包)
+        return
+    源 = io.open(出包, encoding="utf-8").read()
+    问题 = []
+
+    def _段(起, 止标记=None, 宽=1600):
+        a = 源.find(起)
+        if a < 0:
+            return None, -1
+        if 止标记:
+            b = 源.find(止标记, a)
+            if b > a:
+                return 源[a:b], a
+        return 源[a:a + 宽], a
+
+    # ① 参数必须真实存在：既要有解析分支，也要在门禁段被引用；否则「跳过门禁」这条口子
+    #    要么形同不存在（被当未知参数拒掉），要么无人引用而白留
+    if not re.search(r'args\[i\]\s*==\s*"--no-gate"', 源):
+        问题.append("缺 `--no-gate` 解析分支（参数或已消失，或被当未知参数直接拒掉）")
+    if not re.search(r'"--no-gate"\s+in\s+args', 源):
+        问题.append("缺「`--no-gate` in args」引用（门禁跳过与两侧守卫均无从判定）")
+
+    # ② 第一层：_write_latest 只看 gate.rc，非 0 一律不刷新指针，且必须真的 return
+    段写, _ = _段("def _write_latest(")
+    if 段写 is None:
+        问题.append("`_write_latest()` 定义缺失，指针守卫无从核验")
+    else:
+        m_rc = re.search(r'gate_info\.get\(\s*["\']rc["\']\s*\)\s*!=\s*0', 段写)
+        if not m_rc:
+            问题.append("`_write_latest()` 未按 gate.rc != 0 拦截（未过门禁的产物可占用最新指针）")
+        elif not re.search(r"return\s+None", 段写[m_rc.end():m_rc.end() + 600]):
+            问题.append("`_write_latest()` 拦截分支未见 return None（打了提示仍会继续写指针）")
+        if "latest.txt" not in 段写:
+            问题.append("`_write_latest()` 未见 latest.txt 写入点，指针语义无从确认")
+
+    # ③ 第二层：main 内两道拦截（无 --out / 落 build 区）齐备
+    位卫 = 源.find('if "--no-gate" in args:')
+    if 位卫 < 0:
+        问题.append("`main()` 缺「--no-gate 专用拦截段」")
+        段卫 = ""
+    else:
+        段卫, _ = _段('if "--no-gate" in args:', 宽=1500)
+        段卫 = 段卫 or ""
+        if not re.search(r"out_dir\s+is\s+None", 段卫):
+            问题.append("拦截段缺「--no-gate 且 out_dir 为 None」判定（无 --out 时可落默认出包区）")
+        if "commonpath" not in 段卫 or "build_root" not in 段卫:
+            问题.append("拦截段缺 build_root + commonpath 判定（--no-gate 可指向 skillhub_cn/build）")
+        if not re.search(r"raise\s+SystemExit", 段卫):
+            问题.append("拦截段未以 SystemExit 终止（提示后继续出包，脏包仍会落盘）")
+
+        # 位置判据：拦截段必须早于 out_dir 的默认赋值（stamp 分支）。倒置后 out_dir 已被赋默认值，
+        # 「out_dir is None」永不成立，两层守卫集体失效而代码看起来完好——这是本项最易复发的失效点。
+        # 锚点全文查（不加起点），否则倒置后从拦截段往后找不到 stamp，会误报成「默认分支缺失」而掩盖真因
+        位默认 = 源.find("stamp = datetime")
+        if 位默认 < 0:
+            问题.append("未找到 out_dir 默认赋值分支（stamp 生成），守卫位置无从比对")
+        elif not (位卫 < 位默认):
+            问题.append(f"拦截段不在 out_dir 默认赋值之前（拦截 {位卫} / 默认 {位默认}）："
+                        "out_dir is None 将永不成立，--no-gate 可静默落进 build 区")
+
+    # ④ 联动前提：--no-gate 分支的 rc 必须置 None，否则第一层「rc != 0」形同放行
+    if not re.search(r'\{\s*["\']rc["\']\s*:\s*None', 源):
+        问题.append("未见 `--no-gate` 分支把 gate.rc 置 None（置 0 即骗过第一层指针守卫）")
+    # ⑤ 门禁硬拦截仍在：非 --no-gate 时先跑门禁、FAIL 拒绝打包
+    段门, _ = _段('if "--no-gate" not in args:', 宽=900)
+    if 段门 is None:
+        问题.append("缺「非 --no-gate 先过门禁」分支（门禁可被整体绕过）")
+    elif "_run_gate(" not in 段门 or "raise SystemExit" not in 段门:
+        问题.append("门禁分支缺 _run_gate 或 FAIL 拒绝（门禁跑了却不拦）")
+
+    # ⑥ 第三层：manifest.publishable 供下游机判，不得只靠 gate.rc 是 null 还是 0 去猜
+    m_pub = re.search(r'["\']publishable["\']\s*:\s*bool\(\s*gate_info\.get\(\s*["\']rc["\']\s*\)'
+                      r'\s*==\s*0\s*\)', 源)
+    if not m_pub:
+        问题.append("manifest 缺 `publishable = bool(gate.rc == 0)`（下游只能靠 null/0 猜产物资格）")
+
+    # ⑦ 文档同源：只判关键词散落不算登记，要求同一小节内三要素齐备
+    要 = ("--no-gate", "_write_latest", "publishable")
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    if not os.path.isfile(说明):
+        问题.append("分发/说明.md 缺失，守卫无登记处")
+    else:
+        文 = io.open(说明, encoding="utf-8").read()
+        起集 = [m.start() for m in re.finditer(r"^###+ ", 文, re.M)]
+        if not 起集:
+            问题.append("说明.md 无小节结构，守卫无处登记")
+        else:
+            块 = [文[a:b] for a, b in zip(起集, 起集[1:] + [len(文)])]
+            if not any(all(k in x for k in 要) for x in 块):
+                缺 = "、".join(f"`{k}`" for k in 要)
+                问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
+
+    三层 = (段写 and re.search(r'gate_info\.get\(\s*["\']rc["\']\s*\)\s*!=\s*0', 段写)) and \
+          段卫 and "commonpath" in 段卫 and m_pub
+    摘要 = (f"出包脚本 {len(源.encode('utf-8'))} B：指针守卫{'在位' if 三层 else '待查'}、"
+            f"main 拦截段{'齐备' if (段卫 and 'commonpath' in 段卫) else '待查'}、"
+            f"publishable {'在位' if m_pub else '缺位'}；"
+            f"拦截 {位卫} < 默认赋值 {源.find('stamp = datetime')}；"
+            f"说明.md 按节同源登记")
+    记("C15", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
+def main():
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15()
+    fails = [r for r in 结果 if r[2] == "FAIL"]
+    warns = [r for r in 结果 if r[2] == "WARN"]
+    if "--json" in sys.argv:
+        print(json.dumps({"总体": "FAIL" if fails else "PASS",
+                          "FAIL": len(fails), "WARN": len(warns),
+                          "结果": [{"编号": a, "条款": b, "判定": c, "摘要": d, "证据": e}
+                                   for a, b, c, d, e in 结果]},
+                         ensure_ascii=False, indent=1))
+    else:
+        详 = "-v" in sys.argv
+        print("架构自检 · ZHC 生态\n" + "=" * 96)
+        for 编号, 条款, 判定, 摘要, 证据 in 结果:
+            print(f"[{判定}] {编号}  {条款}")
+            print(f"        {摘要}")
+            if 详 and 证据:
+                print(f"        证据：{证据}")
+        print("=" * 96)
+        print(f"合计 {len(结果)} 项：PASS {len(结果)-len(fails)-len(warns)} / WARN {len(warns)} / FAIL {len(fails)}")
+        print("总体：" + ("不通过 —— 架构漂移，禁止在此基础上冻结新层" if fails else "通过"))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

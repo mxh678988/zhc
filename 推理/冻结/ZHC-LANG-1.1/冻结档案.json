@@ -1,0 +1,117 @@
+{
+ "冻结项": "ZHC-LANG-1.1",
+ "冻结对象": "编译器契约四件（语法集 / 内置函数签名表 / 错误结构 / CLI）+ 第 4 级桥与产物能力面（BRIDGE-1.1 方法表 / 页面 IR / PDF 内核 / 反向读取）。不冻结编译器实现本体",
+ "冻结时刻": "2026-11-10 17:21:11",
+ "契约版本": "1.7",
+ "契约族版本": "1.1",
+ "只增不改": true,
+ "前序冻结": "ZHC-LANG-1.0（契约版本 1.6，快照 推理\\冻结\\ZHC-LANG-1.0，仍有效，本版为其超集）",
+ "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1",
+ "契约件": {
+  "契约_1.1.md": {
+   "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1\\契约_1.1.md",
+   "SHA256": "a4dc774a9fea58a20472050eb276ecbdb06158530b9bd9a365ca4a6a5dd1cc75",
+   "字节": 9872,
+   "行数": 166,
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.1.md"
+  },
+  "契约_1.1.json": {
+   "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1\\契约_1.1.json",
+   "SHA256": "571be9f72dcaf51f48ec29889faf58be3cc628e3e957116c2a28851b6f05b8cc",
+   "字节": 44578,
+   "行数": 1445,
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.1.json"
+  },
+  "zhc_基线_1.7.py": {
+   "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1\\zhc_基线_1.7.py",
+   "SHA256": "64ac7d96dcce002273f05a870e1fd4286df4e40edd2c3bf770b9d181bde45e5d",
+   "字节": 136568,
+   "行数": 3410,
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\zhc.py"
+  },
+  "门禁_AB全量_契约1.1_报告.json": {
+   "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1\\门禁_AB全量_契约1.1_报告.json",
+   "SHA256": "287b173964957a085e60fce5a31dfb6e42950ad363c874f96241a9b53010f2d7",
+   "字节": 3541,
+   "行数": 153,
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_AB全量_契约1.1_报告.json"
+  },
+  "门禁_BRIDGE-1.1_报告.json": {
+   "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.1\\门禁_BRIDGE-1.1_报告.json",
+   "SHA256": "9f5e88cf855238ea99abed88d3613ad3d9eeb97e1473819bb5871a162bc9648a",
+   "字节": 6046,
+   "行数": 214,
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_BRIDGE-1.1_报告.json"
+  }
+ },
+ "基线指纹": {
+  "zhc.py": {
+   "SHA256": "64ac7d96dcce002273f05a870e1fd4286df4e40edd2c3bf770b9d181bde45e5d",
+   "字节": 136568,
+   "行数": 3410,
+   "说明": "契约由该文件反射抽取；文件变动须重跑门禁并升契约版本，差异即违约点"
+  }
+ },
+ "增量": {
+  "关键字": "+6（表/记录/列表/遍历/记作/任意值，66→72）",
+  "内置函数": "+10（新建/长度/取元素/置元素/追加/造列/转JSON/解JSON/桥可用/桥调用，29→39）",
+  "类型词": "+4（表/记录/列表/任意值，7→11）",
+  "错误码": "+1（E401，37→38）",
+  "新增面": "⑤第4级桥与产物能力（9 项桥方法 / PAGE-1.0 页面 IR / 零依赖 PDF 内核 / 反向读取）",
+  "删除或改写": "0（1.0 的 66 关键字 / 29 内置 / 7 类型 / 37 码位全部原样在册）"
+ },
+ "验收": {
+  "全量zc_A_B": {
+   "用例数": 1999,
+   "退化": 0,
+   "增量": 35,
+   "结论": "无退化",
+   "口径": "A=zhc_基线_1.6.py，B=zhc.py，逐样本比对 --诊断 返回码"
+  },
+  "示例正例": {
+   "用例数": 110,
+   "A过": 83,
+   "B过": 83,
+   "不一致": 0
+  },
+  "历史样本池": {
+   "用例数": 1853,
+   "A过": 794,
+   "B过": 794,
+   "不一致": 0
+  },
+  "第4级门禁": {
+   "项数": 41,
+   "通过": 41,
+   "失败": 0,
+   "结论": "全绿"
+  },
+  "契约面_只增": {
+   "1.0条目": "66+29+7+37 全部原样存在",
+   "新增项": 28,
+   "被删除或改动": 0
+  }
+ },
+ "码位": {
+  "唯一码位": 38,
+  "新增": [
+   "E401"
+  ]
+ },
+ "门禁判定": {
+  "语法集": "达标（+6）",
+  "内置函数表": "达标（+10）",
+  "错误结构": "达标（+1）",
+  "CLI契约": "达标（未变）",
+  "第4级桥与产物能力": "达标（41/41）"
+ },
+ "已知局限": [
+  "语义类错误列号落在语句起始（语句锚），不足以精确指向记号",
+  "评测基线来自历史样本而非受控评测集，需求描述未统一，方差大",
+  "内存类读写需手工偏移，模型极易越界",
+  "复合类型在 C 侧统一 zhc_val*，静态层不做元素类型校验，越界与类型不符在运行期报 E4xx",
+  "页面导出不生成 script，交互需外部另接；响应式靠 container-type / clamp()，不支持像素断点媒体查询"
+ ],
+ "回退口径": "正常不回退；仅当门禁复跑出现失败（AB 全量退化非 0、第4级门禁非全绿、契约只增断言失败）方触发回退并重冻",
+ "状态": "已冻结"
+}

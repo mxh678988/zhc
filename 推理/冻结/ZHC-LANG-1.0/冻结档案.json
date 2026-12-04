@@ -1,0 +1,118 @@
+{
+  "冻结项": "ZHC-LANG-1.0",
+  "冻结对象": "编译器契约四件（语法集 / 内置函数签名表 / 错误结构 / CLI），不冻结编译器实现本体",
+  "冻结时刻": "2026-11-06 22:12:27",
+  "契约版本": "1.6",
+  "只增不改": true,
+  "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0",
+  "契约件": {
+    "契约_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\契约_1.0.md",
+      "SHA256": "0e9e79c8c3248f79977827d88966231ac7c77c16f8d972ed48543aa339987ec1",
+      "字节": 20634,
+      "行数": 257,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.0.md"
+    },
+    "契约_1.0.json": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\契约_1.0.json",
+      "SHA256": "46f2e461bf9865eeeb298dacd4eea45549eb3b73749f86274015a895d94b896d",
+      "字节": 36246,
+      "行数": 1286,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.0.json"
+    },
+    "错误码表_E_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\错误码表_E_1.0.md",
+      "SHA256": "483ff10e8be1154bd9bc989d70c6b391d589181d9dce49fc463b076591ae1a36",
+      "字节": 17306,
+      "行数": 103,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\错误码表_E_1.0.md"
+    },
+    "实测报告_词法缺陷与通过率_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\实测报告_词法缺陷与通过率_1.0.md",
+      "SHA256": "45cece67650dde964bcdb6aed68f6038ec42a5ad2811a8f0bc7d975a8c96597e",
+      "字节": 42104,
+      "行数": 649,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\实测报告_词法缺陷与通过率_1.0.md"
+    },
+    "zhc_基线_1.6.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\zhc_基线_1.6.py",
+      "SHA256": "23fa91acda4aeeaffd30e90c2e5cd7d42ed164ccf0703fc8e0d0d1c6e08de7cc",
+      "字节": 75821,
+      "行数": 1894,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\zhc.py"
+    }
+  },
+  "基线指纹": {
+    "zhc.py": {
+      "SHA256": "23fa91acda4aeeaffd30e90c2e5cd7d42ed164ccf0703fc8e0d0d1c6e08de7cc",
+      "字节": 75821,
+      "行数": 1894,
+      "说明": "契约由该文件反射抽取；文件变动须重跑门禁并升契约版本，差异即违约点"
+    }
+  },
+  "验收": {
+    "手写示例_emit_c": {
+      "项数": 12,
+      "过": 12,
+      "败": 0
+    },
+    "负例逐码位实测": {
+      "项数": 32,
+      "命中": 32,
+      "败": 0,
+      "脚本": "temp\\diag_probe2.py"
+    },
+    "全量zc_A_B": {
+      "用例数": 135,
+      "旧版通过": 82,
+      "新版通过": 82,
+      "判定不一致": 0
+    },
+    "错误文本_A_B": {
+      "用例数": 135,
+      "措辞变化": 2,
+      "说明": "仅 E307 新增「第 N 行：」前缀"
+    },
+    "契约面": {
+      "--api": "rc=0",
+      "--诊断_正例": "rc=0",
+      "--诊断_负例": "rc=1 且带码行列",
+      "LSP_自检_两副本": "rc=0（关键字 66 / 内置函数 29 / 类型 7）"
+    }
+  },
+  "码位": {
+    "唯一码位": 37,
+    "raise 处数": 40,
+    "带码": 40,
+    "带行号": 40,
+    "带列号": 40,
+    "含期望实际": 17
+  },
+  "门禁判定": {
+    "语法集": "达标",
+    "内置函数表": "达标",
+    "错误结构": "达标（码位 40/40、行列 40/40、结构化字段已输出）",
+    "CLI契约": "达标"
+  },
+  "已知局限": [
+    "语义类错误列号落在语句起始（语句锚）而非具体记号，定位到语句、不足以精确指向记号",
+    "E213/E308/E312 为防御性兜底，现有语法构造不出可达路径，保留码位并标注",
+    "E901 属构建链，行/列为 null、类别=构建，不参与源码行列体系"
+  ],
+  "回退口径": "正常不回退；仅当门禁复跑出现失败（手写示例非 12/12、负例非 32/32、A/B 不一致非 0）方触发回退并重冻",
+  "状态": "已冻结",
+  "去标识登记": [
+    {
+      "时刻": "2026-11-07 23:59:54",
+      "登记": "2026-11-07 去 AI 标识受控演进：删除正文 AIGC front matter 与 AIGC 声明块，语义与条目未变；指纹按变更后重登，历史值见 推理\\冻结\\清单.json.*.bak",
+      "件": "契约_1.0.md",
+      "原指纹": {
+        "SHA256": "b9280d1a00c96df9cdde9e57fb2b92759d904de6b50f2e78ee7511b41b9c2ddc",
+        "字节": 20675
+      },
+      "新指纹": {
+        "SHA256": "0e9e79c8c3248f79977827d88966231ac7c77c16f8d972ed48543aa339987ec1"
+      }
+    }
+  ]
+}

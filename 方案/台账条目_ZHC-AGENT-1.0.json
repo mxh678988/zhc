@@ -1,0 +1,92 @@
+{
+  "版本": "ZHC-AGENT-1.0",
+  "冻结时刻": "2026-11-07 12:56:37",
+  "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\冻结档案.json",
+  "SHA256": "a8960063a0f31a05f04c67a7d599aad97c47dc3010b254eaf36b1e72ffd99b0e",
+  "快照SHA256": "3d335c90d9d8516714682b256dd264dc8a8d67ba3be0115516b39d648fca6dbd",
+  "行数": 3412,
+  "案卷": "方案\\第2级_AGENT-1.0_契约草案.md",
+  "契约主件": {
+    "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\第2级_AGENT-1.0_契约草案.md",
+    "SHA256": "a8960063a0f31a05f04c67a7d599aad97c47dc3010b254eaf36b1e72ffd99b0e"
+  },
+  "配套件": {
+    "zhc智能体.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\zhc智能体.py",
+      "SHA256": "54703af09ecec3941b67639a8c672d97072fe21766e1ac921d2ec9ce11aae840"
+    },
+    "柔轮决策.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\柔轮决策.py",
+      "SHA256": "b14780a7a6aa50da202125ed48aa50fd2b80ec6e02ec7c760e72bf176de0cc08"
+    },
+    "柔轮账.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\柔轮账.py",
+      "SHA256": "4520abcffd61d38b5aa54ad01a7534a640f7978b75bda107cdf7fd84256998e9"
+    },
+    "真机验证_自愈封顶_AGENT.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\真机验证_自愈封顶_AGENT.py",
+      "SHA256": "d8edbd22d1e02df7f56636edf50cb329e77b489963843fe7f6812bda4084314b"
+    }
+  },
+  "指纹口径": "条目 SHA256 取『契约主件 第2级_AGENT-1.0_契约草案.md』；快照(冻结档案.json) 走 快照SHA256、配套件各件走自身 SHA256 逐件核验。",
+  "验收": {
+    "柔轮决策自测": {
+      "项数": 50,
+      "过": 50,
+      "败": 0
+    },
+    "柔轮账自测": {
+      "项数": 19,
+      "过": 19,
+      "败": 0,
+      "说明": "含并发用例 8a/8b（双进程各写 20 笔，序号须 ≥36）"
+    },
+    "冒烟_轮数接线": {
+      "项数": 22,
+      "过": 22,
+      "败": 0
+    },
+    "冒烟_一趟一笔": {
+      "项数": 11,
+      "过": 11,
+      "败": 0
+    },
+    "真机验证_自愈封顶_AGENT": {
+      "项数": 41,
+      "过": 41,
+      "败": 0,
+      "stderr行数": 0,
+      "说明": "场5 双进程各写 50 笔序号到 100、无 .tmp 残留；场6 五类脏封顶一律回落 3.0 且样本清空"
+    },
+    "架构自检": {
+      "PASS": 9,
+      "WARN": 0,
+      "FAIL": 0,
+      "RC": 0
+    }
+  },
+  "门禁复核": {
+    "口径版本": "L2-GAIN-1.0",
+    "判定器": "编译 rc==0 且 实跑 rc==0（A/B 同尺）",
+    "A组_单次不自愈": "27/100 = 27.0%",
+    "B组_智能体自愈": "41/100 = 41.0%",
+    "增益": "+14.0pp",
+    "门禁线": ">= +15.0pp",
+    "判定": "未通过（差 1.0pp / 1 条样本）",
+    "交叉对照": "A过B过 17 / 净增 24 / 净损 10 / 双败 49",
+    "分层增益": "L1 +15.0pp、L2 +15.6pp、L3 +6.7pp（三层同向为正）",
+    "如实披露": "产物口径（落盘件可用即通过）为 42/100=42.0%/+15.0pp，恰触线；本台账采严格口径，不以产物口径宣告通过",
+    "冻结是否失效": "否。冻结对象为契约层（轮数接线/三本账口径/留痕/指纹），已由 C02/C08 逐件核验；增益属策略有效性，另立门禁观测",
+    "复核时刻": "2026-11-07 14:50:44",
+    "复核件": [
+      "方案\\门禁_第2级_自愈增益实测_1.0.md",
+      "方案\\门禁数据\\门禁_L2_A.json",
+      "方案\\门禁数据\\门禁_L2_B.json",
+      "方案\\工具\\门禁_L2_自愈增益.py"
+    ],
+    "下一动作": "首修语法预处理/机械修复越界改写（净损 10→≤2），次修分段回退自评口径（6 条自评失败但产物可用），复测同批 100 条达标后改判"
+  },
+  "状态": "已冻结",
+  "线上件": true,
+  "线上件说明": "第2级（智能体）当前线上在用件；冻结后改动任一契约件即视为漂移，须升版重冻"
+}

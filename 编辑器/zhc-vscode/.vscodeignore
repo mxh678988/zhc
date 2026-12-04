@@ -1,0 +1,12 @@
+﻿.vscode/**
+.git/**
+*.vsix
+历史产物/**
+node_modules/.bin/**
+package-lock.json
+**/*.bak*
+*.bak*
+docs/**
+test/**
+**/__pycache__/**
+**/*.pyc

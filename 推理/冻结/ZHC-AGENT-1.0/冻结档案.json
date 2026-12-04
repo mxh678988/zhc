@@ -1,0 +1,145 @@
+{
+  "冻结项": "ZHC-AGENT-1.0",
+  "冻结对象": "第2级智能体契约面：挂账口径（一趟一笔 / 轮数接线 / 连败语义）、柔轮决策 API、柔轮账 API 与多实例并发写账；不冻结生成策略、提示词与模型交互细节",
+  "冻结时刻": "2026-11-07 12:56:37",
+  "契约版本": "1.0",
+  "只增不改": true,
+  "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0",
+  "契约件": {
+    "第2级_AGENT-1.0_契约草案.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\第2级_AGENT-1.0_契约草案.md",
+      "SHA256": "b6b3edc2d2da7cd62adb79ac189a8ce1d70d8af0857729bb9756d09cf53077a4",
+      "字节": 16935,
+      "角色": "契约主件（挂账口径/API/并发纪律/验收项）",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\第2级_AGENT-1.0_契约草案.md",
+      "行数": 267
+    },
+    "zhc智能体.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\zhc智能体.py",
+      "SHA256": "54703af09ecec3941b67639a8c672d97072fe21766e1ac921d2ec9ce11aae840",
+      "字节": 121853,
+      "角色": "智能体主体（一趟一笔与轮数接线）",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\智能\\zhc智能体.py",
+      "行数": 2694
+    },
+    "柔轮决策.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\柔轮决策.py",
+      "SHA256": "b14780a7a6aa50da202125ed48aa50fd2b80ec6e02ec7c760e72bf176de0cc08",
+      "字节": 19506,
+      "角色": "柔轮决策 API",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\智能\\柔轮决策.py",
+      "行数": 412
+    },
+    "柔轮账.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\柔轮账.py",
+      "SHA256": "4520abcffd61d38b5aa54ad01a7534a640f7978b75bda107cdf7fd84256998e9",
+      "字节": 13306,
+      "角色": "账本 API（原子落盘/多实例防覆盖/并发排他锁）",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\智能\\柔轮账.py",
+      "行数": 306
+    },
+    "真机验证_自愈封顶_AGENT.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-AGENT-1.0\\真机验证_自愈封顶_AGENT.py",
+      "SHA256": "d8edbd22d1e02df7f56636edf50cb329e77b489963843fe7f6812bda4084314b",
+      "字节": 12139,
+      "角色": "白盒真机回归件（单向依赖，不得被产品代码反向 import）",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\智能\\真机验证_自愈封顶_AGENT.py",
+      "行数": 253
+    }
+  },
+  "基线指纹": {
+    "第2级_AGENT-1.0_契约草案.md": {
+      "SHA256": "a8960063a0f31a05f04c67a7d599aad97c47dc3010b254eaf36b1e72ffd99b0e",
+      "字节": 17686,
+      "说明": "冻结后不得手改；改动须走门禁复跑并升版本"
+    },
+    "zhc智能体.py": {
+      "SHA256": "54703af09ecec3941b67639a8c672d97072fe21766e1ac921d2ec9ce11aae840",
+      "字节": 121853,
+      "说明": "冻结后不得手改；改动须走门禁复跑并升版本"
+    },
+    "柔轮决策.py": {
+      "SHA256": "b14780a7a6aa50da202125ed48aa50fd2b80ec6e02ec7c760e72bf176de0cc08",
+      "字节": 19506,
+      "说明": "冻结后不得手改；改动须走门禁复跑并升版本"
+    },
+    "柔轮账.py": {
+      "SHA256": "4520abcffd61d38b5aa54ad01a7534a640f7978b75bda107cdf7fd84256998e9",
+      "字节": 13306,
+      "说明": "冻结后不得手改；改动须走门禁复跑并升版本"
+    },
+    "真机验证_自愈封顶_AGENT.py": {
+      "SHA256": "d8edbd22d1e02df7f56636edf50cb329e77b489963843fe7f6812bda4084314b",
+      "字节": 12139,
+      "说明": "冻结后不得手改；改动须走门禁复跑并升版本"
+    }
+  },
+  "验收": {
+    "柔轮决策自测": {
+      "项数": 50,
+      "过": 50,
+      "败": 0
+    },
+    "柔轮账自测": {
+      "项数": 19,
+      "过": 19,
+      "败": 0,
+      "说明": "含并发用例 8a/8b（双进程各写 20 笔，序号须 ≥36）"
+    },
+    "冒烟_轮数接线": {
+      "项数": 22,
+      "过": 22,
+      "败": 0
+    },
+    "冒烟_一趟一笔": {
+      "项数": 11,
+      "过": 11,
+      "败": 0
+    },
+    "真机验证_自愈封顶_AGENT": {
+      "项数": 41,
+      "过": 41,
+      "败": 0,
+      "stderr行数": 0,
+      "说明": "场5 双进程各写 50 笔序号到 100、无 .tmp 残留；场6 五类脏封顶一律回落 3.0 且样本清空"
+    },
+    "架构自检": {
+      "PASS": 9,
+      "WARN": 0,
+      "FAIL": 0,
+      "RC": 0
+    }
+  },
+  "门禁判定": {
+    "挂账一趟一笔": "达标（自终=False 分段挂起、连败沿用本趟值、_趟落 防重复落笔）",
+    "轮数接线": "达标（冒烟 22/22）",
+    "多实例并发写账": "达标（真机场5 双进程序号到 100、无 .tmp 残留）",
+    "脏封顶收敛": "达标（真机场6 五类脏值回落 3.0 且样本清空）",
+    "架构自检": "达标（PASS 9 / WARN 0 / FAIL 0，RC=0）"
+  },
+  "已知局限": [
+    "真机验证依赖本机 ollama 端点 http://127.0.0.1:11434，缺模型时仅能跑离线自测",
+    "并发写账用文件排他锁（Windows msvcrt / POSIX fcntl），跨网络共享盘不保证语义",
+    "柔轮决策样本窗口封顶 样顶=8，超窗样本按最近 8 笔截断，长周期趋势不保留",
+    "真机验证_自愈封顶_AGENT.py 引 柔轮决策/柔轮账 为白名单单向放行，产品代码不得反向 import"
+  ],
+  "回退口径": "正常不回退；仅当门禁复跑出现失败（柔轮决策自测非 50/50、柔轮账自测非 19/19、冒烟非 22/22 与 11/11、真机非 41/41）方触发回退并重冻",
+  "状态": "已冻结",
+  "去标识登记": [
+    {
+      "时刻": "2026-11-07 23:59:54",
+      "登记": "2026-11-07 去 AI 标识受控演进：删除正文 AIGC front matter 与 AIGC 声明块，语义与条目未变；指纹按变更后重登，历史值见 推理\\冻结\\清单.json.*.bak",
+      "件": "第2级_AGENT-1.0_契约草案.md",
+      "原指纹": {
+        "SHA256": "a8960063a0f31a05f04c67a7d599aad97c47dc3010b254eaf36b1e72ffd99b0e",
+        "字节": 17686,
+        "行数": 279
+      },
+      "新指纹": {
+        "SHA256": "b6b3edc2d2da7cd62adb79ac189a8ce1d70d8af0857729bb9756d09cf53077a4",
+        "字节": 16935,
+        "行数": 267
+      }
+    }
+  ]
+}

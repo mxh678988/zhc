@@ -1,0 +1,127 @@
+{
+ "门禁": "4.4-E 桌面壳 GUI 自动化",
+ "口径": "UIA 真实点击（无外部 driver）",
+ "结论": "通过",
+ "耗时秒": 56.6,
+ "断言": [
+  {
+   "项": "E0 前置：壳 exe 在库",
+   "结论": "PASS",
+   "说明": "zhc-studio.exe（6020608 字节）；内核 zhc.py"
+  },
+  {
+   "项": "E1 窗口身份",
+   "结论": "PASS",
+   "说明": "标题实测「老孟中文编程 · ZHC 控制台」"
+  },
+  {
+   "项": "E2 可访问性树就绪且锚点齐备",
+   "结论": "PASS",
+   "说明": "树就绪=True；锚点 ['btnRunTop', 'btnCheckTop', 'btnClearOut', 'emptySample']（须含 ['btnRunTop', 'btnCheckTop', 'btnClearOut', 'emptySample']）；Button 名实测 ['文件', '编辑', '视图', '运行', '转换', '智能体', '帮助', '切换主题 (Ctrl+K T)', '诊断', '运行', '资源管理器 (Ctrl+B)', '查找 (Ctrl+Shift+F)', '问题 (Ctrl+Shift+M)', '智能体 (Ctrl+J)', '转换中心 (Ctrl+Shift+T)', '帮助与手册 (F1)', '新建文件', '打开文件夹', '刷新', '新建 (Ctrl+N)', '打开 (Ctrl+O)', '保存 (Ctrl+S)', '新建文件', '打开文件', '载入示例', '输出', '问题 0', '产物 0', '清空输出', '复制输出', '折叠/展开', '最小化', '最大化', '关闭']（须含 ['载入示例', '诊断', '运行', '清空输出']）"
+  },
+  {
+   "项": "E3 真实运行拿到中文运行结果",
+   "结论": "PASS",
+   "说明": "编辑器注入长度=7；输出含 5050=True / 退出码 0=True / 回显内核路径 zhc.py=True；输出「编译并运行 · 未命名.zc[编译成功] C:\\Users\\15266\\AppData\\Local\\Temp\\zhc_studio\\call_109820_1795844046720525900_0\\main.exe50」"
+  },
+  {
+   "项": "E4 清空输出后上一次结果不残留",
+   "结论": "PASS",
+   "说明": "清空动作=True；清空后输出区文本「输出已清空」（长度 5，不含 5050/编译成功/退出码 才算真清掉）"
+  },
+  {
+   "项": "E5 语法诊断拿到诊断 JSON 且非上次残留",
+   "结论": "PASS",
+   "说明": "诊断动作=True；含 \"ok\": true=True；含上次 5050=False；输出「语法诊断 · 未命名.zc语法诊断通过，未发现问题{\"ok\": true, \"消息\": \"\", \"码\": null, \"行\": null, \"列\": null, \"期望\": null, \"实际\": null, \"类别\":」"
+  },
+  {
+   "项": "E6 每次调用工作目录整目录回收",
+   "结论": "PASS",
+   "说明": "C:\\Users\\15266\\AppData\\Local\\Temp\\zhc_studio 顶层项 跑前 0 → 跑后 0"
+  },
+  {
+   "项": "E7 环境真值回填（非占位文案）",
+   "结论": "PASS",
+   "说明": "状态栏内核行「内核 -LANG 2.0（语言契约 1.8）」；启动回显含内核路径=True / 含「路径」标签=True"
+  },
+  {
+   "项": "E8 打开文件对话框可开可关",
+   "结论": "PASS",
+   "说明": "Ctrl+O 后模态入树=True；命中模态关闭=True；关闭后模态退场=True"
+  },
+  {
+   "项": "E9 另存为对话框可开可关",
+   "结论": "PASS",
+   "说明": "Ctrl+Shift+S 后模态入树=True；命中模态关闭=True；关闭后模态退场=True"
+  }
+ ],
+ "实测": {
+  "窗口标题": "老孟中文编程 · ZHC 控制台",
+  "树就绪": true,
+  "按钮": [
+   "文件",
+   "编辑",
+   "视图",
+   "运行",
+   "转换",
+   "智能体",
+   "帮助",
+   "切换主题 (Ctrl+K T)",
+   "诊断",
+   "运行",
+   "资源管理器 (Ctrl+B)",
+   "查找 (Ctrl+Shift+F)",
+   "问题 (Ctrl+Shift+M)",
+   "智能体 (Ctrl+J)",
+   "转换中心 (Ctrl+Shift+T)",
+   "帮助与手册 (F1)",
+   "新建文件",
+   "打开文件夹",
+   "刷新",
+   "新建 (Ctrl+N)",
+   "打开 (Ctrl+O)",
+   "保存 (Ctrl+S)",
+   "新建文件",
+   "打开文件",
+   "载入示例",
+   "输出",
+   "问题 0",
+   "产物 0",
+   "清空输出",
+   "复制输出",
+   "折叠/展开",
+   "最小化",
+   "最大化",
+   "关闭"
+  ],
+  "锚点": [
+   "btnRunTop",
+   "btnCheckTop",
+   "btnClearOut",
+   "emptySample"
+  ],
+  "启动输出": "输出内容内核调用链：壳 → python -X utf8 → zhc.py → 中文回显Ctrl+Shift+P 命令面板 · Ctrl+Enter 运行 · Ctrl+Shift+B 诊断 · Ctrl+Shift+T 转换中心内核：ZHC-LANG 2.0（语言契约 1.8）路径：D:\\DevEnv\\zhc\\zhc.py工作区：D:\\DevEnv\\zhc\\示例",
+  "引擎行": "内核 -LANG 2.0（语言契约 1.8）",
+  "点打开OK": true,
+  "点取消OK": true,
+  "面板关后": true,
+  "点另存为OK": true,
+  "点保存取消OK": true,
+  "另存关后": true,
+  "采集器": "uia_probe3.exe + uia_ce_probe.exe",
+  "行为": {
+   "stage": "done",
+   "codeLen": "7",
+   "codeHead": "输出 5050",
+   "has5050": true,
+   "exit0": true,
+   "out": "编译并运行 · 未命名.zc[编译成功] C:\\Users\\15266\\AppData\\Local\\Temp\\zhc_studio\\call_109820_1795844046720525900_0\\main.exe5050D:\\DevEnv\\zhc\\zhc.py:4426: SyntaxWarning: \"\\c\" is an invalid escape sequence. Such sequences will not work in the future. Did you mean \"\\\\c\"? A raw string is also an option.  查找顺序：环境变量 ZHC_WASI_SDK（指向 wasi-sdk 根目录，或直接指向 bin\\clang.exe）运行结束 · 退出码 0 · 8491 ms",
+   "clearOk": true,
+   "outClear": "输出已清空",
+   "diagOk": true,
+   "outDiag": "语法诊断 · 未命名.zc语法诊断通过，未发现问题{\"ok\": true, \"消息\": \"\", \"码\": null, \"行\": null, \"列\": null, \"期望\": null, \"实际\": null, \"类别\": null}"
+  },
+  "工作目录_跑前": 0,
+  "工作目录_跑后": 0
+ }
+}
