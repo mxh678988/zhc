@@ -36,6 +36,28 @@ jobs:
           python -V
           git log -1 --pretty=format:"%H%n%an <%ae>%n%ad%n%s"
 
+      - name: 敏感文件与密钥扫描
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git config core.quotepath false
+          $fail = @()
+
+          $bad = git log --all --name-only --pretty=format: |
+            Where-Object { $_ } | Sort-Object -Unique |
+            Where-Object { $_ -match '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$' -or $_ -match '\.(key|pem|pfx|p12|jks|keystore)$' -or $_ -match '(^|/)id_(rsa|dsa|ecdsa|ed25519)$' }
+          if ($bad) { $fail += "历史或工作区存在敏感文件：$($bad -join ', ')" }
+
+          $pat = '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}'
+          $hit = git grep -I -l -E -e $pat -- $(git rev-list --all) 2>$null | Select-Object -First 10
+          if ($hit) { $fail += "历史内容命中密钥特征：$($hit -join '; ')" }
+
+          if ($fail.Count -gt 0) {
+            $fail | ForEach-Object { Write-Host "::error::$_" }
+            exit 1
+          }
+          Write-Host "敏感文件与密钥扫描通过：全历史无敏感路径、无密钥特征"
+
       - name: 运行架构自检
         shell: pwsh
         env:
