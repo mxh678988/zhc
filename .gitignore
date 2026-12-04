@@ -68,3 +68,9 @@ nuitka-crash-report.xml
 *.pem
 *.pfx
 *.p12
+
+# 发行态数据与客户记录：不入公开仓库
+安全/授权.json
+**/安全/授权.json
+安全/分发台账.jsonl
+**/安全/分发台账.jsonl
