@@ -7,6 +7,34 @@
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$root" || exit 1
 
+# ── 敏感文件门禁（2026-12-04 加固）───────────────────────────────
+# 背景：2026-12-04 曾把 安全/授权.json（含机器码+授权签名）与
+#       安全/分发台账.jsonl（含客户记录）提交进公开仓库，发现后只能靠
+#       改写历史 + GitHub 工单求援清除，代价极高。此处做提交前阻断。
+deny_paths=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null \
+    | grep -E '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$')
+
+if [ -n "$deny_paths" ]; then
+    echo "----------------------------------------------------------"
+    echo "[pre-commit] 命中敏感文件黑名单，本次提交被拒绝："
+    echo "$deny_paths" | sed 's/^/  - /'
+    echo "[pre-commit] 这类文件不得进入版本库：请移出版本库并确认 .gitignore 覆盖。"
+    echo "----------------------------------------------------------"
+    exit 1
+fi
+
+deny_secret=$(git grep --cached -l -E '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}' 2>/dev/null)
+
+if [ -n "$deny_secret" ]; then
+    echo "----------------------------------------------------------"
+    echo "[pre-commit] 暂存内容命中密钥特征（私钥块 / AWS Key / GitHub Token），本次提交被拒绝："
+    echo "$deny_secret" | sed 's/^/  - /'
+    echo "----------------------------------------------------------"
+    exit 1
+fi
+
+echo "[pre-commit] 敏感文件门禁通过。"
+
 out=$(python -X utf8 "$root/方案/工具/架构自检.py" 2>&1)
 rc=$?
 
