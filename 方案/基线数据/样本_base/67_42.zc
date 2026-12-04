@@ -1,0 +1,8 @@
+# 读取 a.txt 的内容并打印它的字符数
+定义 a_txt 为 文本 "a.txt"
+定义 a_txt_content 为 文本 ""
+定义 a_txt_length 为 整数 0
+
+读文件("a.txt", a_txt_content)
+a_txt_length 为 文本长度(a_txt_content)
+输出 "a.txt 的字符数是 ", a_txt_length

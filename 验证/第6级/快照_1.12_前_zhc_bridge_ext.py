@@ -1,0 +1,1813 @@
+# -*- coding: utf-8 -*-
+"""ZHC JSON 桥 · 能力扩展后端 BRIDGE-EXT-1.11
+
+定位：主桥 zhc_bridge.py 的**并列扩展件**，不覆盖、不改写主桥任何字节。
+协议与主桥完全同构（BRIDGE-1.0）：
+  stdin  每行一个请求 JSON：{"版本":"1.0","模块":"安全","方法":"口令评估","参数":{...}}
+  stdout 每行一个响应 JSON：{"成功":true,"结果":...} 或 {"成功":false,"错误":{"码":"B003","信息":"..."}}
+
+四条铁律（与主桥一致，外加两条本件专属）：
+  1. 只做「结构化 IR 落地」，不参与编译，不影响 .zc → exe 链路。
+  2. 零第三方依赖，仅标准库；缺依赖不算崩溃，按 B003 回错。
+  3. 写盘必须过白名单：系统目录、凭据目录一律拒绝。
+  4. **安全方向只做防御侧**：口令强度与散列、日志异常识别、配置基线、依赖版本核查。
+     本件不生成、不执行、不回显任何攻击载荷或利用代码。
+
+1.2 增量（只增不改：12 个既有方法签名/参数语义/返回字段/错误码一律不动）：
+  · 安全.依赖核查_清单 —— 新方法，一步读应用清单并核依赖（免两次调用串接）
+  · 页面.导出交互 —— 新增可选参数 列类型；**不传时产出与 1.1 逐字节一致**
+  · 应用.重打包比对 —— 新方法，纯 Python 解析 PE 安全目录，暴露重打包后签名失效
+  方法数 12 → 14。
+
+1.3 增量（只增可选参数，既有字段与错误码一律不动；方法数仍 14）：
+  · 安全.依赖核查_清单 —— 新增 目录 自动模式（清单 / 路径 / 目录 三选一，只读扫描）
+  · 页面.导出交互 —— 新增可选参数 列宽、冻结首行；**不传时产出与 1.1 逐字节一致**
+  · 应用.重打包比对 —— 新增可选参数 基线asar、差异上限，给出 asar 头文件级差异
+
+1.7 增量（取数精度收敛，C6：不动方法表/参数/字段/错误码/规则表，方法数仍 14）：
+  · yarn.lock —— 段头进入时重置别名集（防上一段无 version 时残留污染下一段）；段名解析兼容
+    @scope/pkg@npm:range；版本行兼容 v1 引号式与 Yarn Berry 冒号式；跳过 __metadata 段
+  · Cargo.lock / poetry.lock —— 改段级累积，name 与 version 顺序无关、不要求相邻两行
+  · dll —— 新增同名版本文件优先（<主名>.version / <主名>.ver），目录级退化口径与计数不变
+
+1.8 增量（C3+C5 合并升契约 6.4，既有 15 项方法体/签名/参数/错误码一律不动）：
+  · C5 命中项补建议字段 —— 规则元组扩为 (名, 版本正则, 风险, 建议版本, 建议动作)，
+    命中项追加 建议版本 / 建议动作；旧 3 元组规则按空串退化，不抛错；方法体零改动
+  · C3 规则表自检 —— 新方法 安全.规则表自检，只读暴露规则表加载态（来源/条数/路径/
+    文件指纹/缺建议条数/与内置副本一致性），参数忽略；方法数 14 → 15
+
+1.11 增量（缺陷修正版，C5 + C6 + C9 合并升契约 6.7；方法表/参数/错误码/规则集一律不动）：
+  · C5 建议字段可缺省 —— _校验规则表 放开建议非空强校验，缺省或空白按空串退化并被采纳，
+    缺建议数真实计数；此前该强校验使 缺建议条数 / 建议齐全 两字段恒为 0 / true（死字段）
+  · C6 缺建议量单一来源 —— 安全.规则表自检 不再从表重算，改读加载态「缺建议条数」；
+    去掉对 5 元组恒假的 len(r) < 5 判据
+  · C9 自述同步 —— docstring 首行旧版号滞后值同步为实况版本
+
+合规边界：本件输出为「体检报告」，定为辅助结论，不替代专业渗透测试与正式 SCA 工具。
+"""
+
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import struct
+import sys
+import time
+import traceback
+
+版本 = "1.0"
+协议版本 = "1.0"
+口径 = "ZHC-BRIDGE-EXT-1.11"
+
+# 写盘禁区（Windows 系统核心路径，与外壳安全约束同源）
+_禁区前缀 = [r"C:\Windows", r"C:\Program Files", r"C:\Program Files (x86)", r"C:\ProgramData"]
+# 凭据类目录，禁止作为导出目标
+_凭据片段 = [os.sep + ".ssh", os.sep + ".aws", os.sep + ".kube", os.sep + ".gnupg"]
+_读盘上限 = 8 * 1024 * 1024
+
+
+# ---------------- 响应构造（与主桥同构） ----------------
+def ok(结果):
+    return {"成功": True, "结果": 结果}
+
+
+def err(码, 信息):
+    return {"成功": False, "错误": {"码": 码, "信息": 信息}}
+
+
+# ---------------- 路径守卫 ----------------
+def _查可写(路径):
+    try:
+        路径 = os.path.abspath(str(路径))
+    except Exception:
+        return None, err("B004", "参数校验失败：路径非法")
+    小写 = 路径.lower()
+    for 前缀 in _禁区前缀:
+        if 小写 == 前缀.lower() or 小写.startswith(前缀.lower() + os.sep):
+            return None, err("B006", "越权写盘：目标位于系统保护区（%s）" % 前缀)
+    for 片段 in _凭据片段:
+        if 片段.lower() in 小写:
+            return None, err("B006", "越权写盘：目标位于凭据目录")
+    return 路径, None
+
+
+def _取路径(参数, 默认后缀=".json"):
+    路径 = 参数.get("路径")
+    if not 路径:
+        return None, err("B004", "参数校验失败：缺少 路径")
+    路径, 错误 = _查可写(路径)
+    if 错误:
+        return None, 错误
+    if not os.path.splitext(路径)[1]:
+        路径 += 默认后缀
+    目录 = os.path.dirname(路径)
+    if 目录 and not os.path.isdir(目录):
+        try:
+            os.makedirs(目录, exist_ok=True)
+        except OSError as e:
+            return None, err("B005", "写盘失败：目录不可创建（%s）" % e)
+    return 路径, None
+
+
+def _写文本(路径, 文本):
+    try:
+        with io.open(路径, "w", encoding="utf-8", newline="\n") as f:
+            f.write(文本)
+    except OSError as e:
+        return err("B005", "写盘失败：%s" % e)
+    return None
+
+
+def _读文本(路径):
+    路径, 错误 = _查可写(路径)
+    if 错误:
+        return None, 错误
+    if not os.path.isfile(路径):
+        return None, err("B004", "参数校验失败：文件不存在（%s）" % 路径)
+    if os.path.getsize(路径) > _读盘上限:
+        return None, err("B004", "参数校验失败：文件超过 %d 字节上限" % _读盘上限)
+    for 编码 in ("utf-8-sig", "gbk"):
+        try:
+            with io.open(路径, "r", encoding=编码) as f:
+                return f.read(), None
+        except (UnicodeDecodeError, OSError):
+            continue
+    return None, err("B003", "依赖缺失：文本编码无法识别")
+
+
+# ---------------- 表 IR 校验（与主桥同构） ----------------
+def _取表(参数):
+    表 = 参数.get("表")
+    if not isinstance(表, dict):
+        return None, err("B004", "参数校验失败：缺少 表")
+    列 = 表.get("列")
+    行 = 表.get("行")
+    if not isinstance(列, list) or not isinstance(行, list):
+        return None, err("B004", "参数校验失败：表 必须含 列 与 行 两个数组")
+    列名 = []
+    for c in 列:
+        if isinstance(c, dict):
+            if "名" not in c:
+                return None, err("B004", "参数校验失败：列元素必须含 名")
+            列名.append(str(c["名"]))
+        else:
+            列名.append(str(c))
+    for r in 行:
+        if not isinstance(r, list):
+            return None, err("B004", "参数校验失败：行元素必须是数组")
+        if len(r) != len(列名):
+            return None, err("B004", "参数校验失败：某行元素个数与列数不一致")
+    return (列名, 行), None
+
+
+def _数(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _json_safe(v):
+    if isinstance(v, float) and v == int(v):
+        return int(v)
+    return v
+
+
+# ================= 一、网络安全维护与攻防支持（防御侧） =================
+
+_类别集 = [
+    ("小写字母", re.compile(r"[a-z]")),
+    ("大写字母", re.compile(r"[A-Z]")),
+    ("数字", re.compile(r"[0-9]")),
+    ("符号", re.compile(r"[^\w\s]")),
+]
+_弱口令词表 = ["password", "123456", "qwerty", "admin", "letmein", "welcome",
+               "iloveyou", "abc123", "666666", "888888", "111111", "zhc", "laomeng"]
+
+
+def 安全_口令评估(参数):
+    口令 = 参数.get("口令")
+    if not isinstance(口令, str) or 口令 == "":
+        return err("B004", "参数校验失败：缺少 口令")
+    长度 = len(口令)
+    类别 = [名 for 名, 正则 in _类别集 if 正则.search(口令)]
+    池 = 0
+    if "小写字母" in 类别:
+        池 += 26
+    if "大写字母" in 类别:
+        池 += 26
+    if "数字" in 类别:
+        池 += 10
+    if "符号" in 类别:
+        池 += 33
+    import math
+    熵 = round(长度 * math.log2(池), 2) if 池 > 1 else 0.0
+    问题 = []
+    if 长度 < 8:
+        问题.append("长度不足 8 位")
+    if len(类别) < 3:
+        问题.append("字符类别少于 3 类")
+    if re.search(r"(.)\1{2,}", 口令):
+        问题.append("存在连续重复字符")
+    if re.search(r"(012|123|234|345|456|567|678|789|890|abc|qwe|asd)", 口令.lower()):
+        问题.append("存在键盘或数字顺子")
+    低 = 口令.lower()
+    for 词 in _弱口令词表:
+        if 词 in 低:
+            问题.append("命中常见弱口令词（%s）" % 词)
+            break
+    if 熵 >= 80 and not 问题:
+        等级 = "强"
+    elif 熵 >= 50 and len(问题) <= 1:
+        等级 = "中"
+    else:
+        等级 = "弱"
+    return ok({"长度": 长度, "类别": 类别, "熵位": 熵, "等级": 等级,
+               "问题": 问题, "清空回显": True})
+
+
+def _派生(口令, 盐, 轮数):
+    return hashlib.pbkdf2_hmac("sha256", 口令.encode("utf-8"), bytes.fromhex(盐), 轮数)
+
+
+def 安全_口令散列(参数):
+    口令 = 参数.get("口令")
+    if not isinstance(口令, str) or 口令 == "":
+        return err("B004", "参数校验失败：缺少 口令")
+    轮数 = 参数.get("轮数")
+    if 轮数 is None:
+        轮数 = 120000
+    try:
+        轮数 = int(轮数)
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：轮数必须是整数")
+    if 轮数 < 10000 or 轮数 > 600000:
+        return err("B004", "参数校验失败：轮数须在 10000~600000 之间")
+    盐 = 参数.get("盐")
+    if 盐:
+        if not re.fullmatch(r"[0-9a-fA-F]{16,128}", str(盐)) or len(str(盐)) % 2:
+            return err("B004", "参数校验失败：盐必须是 16~128 位偶数长度十六进制")
+        盐 = str(盐).lower()
+    else:
+        盐 = os.urandom(16).hex()
+    散列 = _派生(口令, 盐, 轮数).hex().upper()
+    return ok({"算法": "PBKDF2-HMAC-SHA256", "盐": 盐, "轮数": 轮数,
+               "散列": 散列, "散列位数": len(散列) * 4, "明文落盘": False})
+
+
+def 安全_口令核验(参数):
+    口令 = 参数.get("口令")
+    盐 = 参数.get("盐")
+    散列 = 参数.get("散列")
+    if not isinstance(口令, str) or not 盐 or not 散列:
+        return err("B004", "参数校验失败：需要 口令 / 盐 / 散列")
+    轮数 = 参数.get("轮数")
+    if 轮数 is None:
+        轮数 = 120000
+    try:
+        轮数 = int(轮数)
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：轮数必须是整数")
+    if 轮数 < 10000 or 轮数 > 600000:
+        return err("B004", "参数校验失败：轮数须在 10000~600000 之间")
+    try:
+        算得 = _派生(口令, str(盐), 轮数).hex().upper()
+    except ValueError as e:
+        return err("B004", "参数校验失败：盐不是合法十六进制（%s）" % e)
+    一致 = hmac.compare_digest(算得, str(散列).upper())
+    return ok({"一致": 一致, "比对方式": "常量时间"})
+
+
+# 日志审计规则：只识别「防御侧可见的异常形态」，不含任何攻击构造
+_日志规则 = [
+    # 登录失败：既认显式文案，也认「认证类路径 + 401/403」这一日志里更常见的客观形态，
+    # 否则只写状态码的访问日志会整类漏报（首轮门禁实测漏报即源于此）。
+    ("登录失败", re.compile(r"(?i)(failed login|login failed|authentication fail|auth failed|登录失败|认证失败"
+                          r"|\"(?:GET|POST|PUT)\s+[^\"]*(?:login|signin|sign-in|auth|token)[^\"]*\"\s+40[13])")),
+    ("路径遍历", re.compile(r"(\.\./|\.\.\\|%2e%2e|%252e)")),
+    ("注入特征", re.compile(r"(?i)(union\s+select|\bor\s+1=1|sleep\(\s*\d+\s*\)|information_schema|'\s*or\s*')")),
+    ("脚本注入", re.compile(r"(?i)(<script|onerror\s*=|javascript:|%3cscript)")),
+    ("提权动作", re.compile(r"(?i)(sudo\s+su|runas|/etc/shadow|net\s+localgroup\s+administrators|提权)")),
+    ("敏感文件", re.compile(r"(?i)(\.git/config|\.env\b|id_rsa|web\.config|\.htpasswd)")),
+    ("扫描探针", re.compile(r"(?i)(nmap|nikto|sqlmap|masscan|acunetix|awvs)")),
+]
+
+
+def 安全_日志审计(参数):
+    行们 = 参数.get("行")
+    if 行们 is None:
+        路径 = 参数.get("路径")
+        if not 路径:
+            return err("B004", "参数校验失败：需要 行 或 路径")
+        文本, 错误 = _读文本(路径)
+        if 错误:
+            return 错误
+        行们 = 文本.splitlines()
+    if not isinstance(行们, list):
+        return err("B004", "参数校验失败：行 必须是数组")
+    阈值 = 参数.get("阈值")
+    if 阈值 is None:
+        阈值 = 3
+    try:
+        阈值 = int(阈值)
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：阈值必须是整数")
+    if 阈值 < 1 or 阈值 > 1000:
+        return err("B004", "参数校验失败：阈值须在 1~1000 之间")
+    计数 = {}
+    样例 = []
+    for i, 行 in enumerate(行们, 1):
+        s = str(行)
+        for 规则, 正则 in _日志规则:
+            if 正则.search(s):
+                计数[规则] = 计数.get(规则, 0) + 1
+                if len(样例) < 20:
+                    样例.append({"行号": i, "规则": 规则, "摘要": s[:160]})
+    告警 = sorted([{"规则": k, "次数": v} for k, v in 计数.items() if v >= 阈值],
+                  key=lambda x: -x["次数"])
+    return ok({"总行数": len(行们), "命中数": sum(计数.values()), "规则计数": 计数,
+               "超阈值规则": 告警, "样例": 样例, "阈值": 阈值,
+               "定级": "需处置" if 告警 else ("需关注" if 计数 else "无异常")})
+
+
+_基线项 = [
+    ("调试开关", lambda c: not c.get("调试模式"), "生产环境必须关闭调试模式"),
+    ("默认口令", lambda c: not c.get("默认口令"), "禁止保留出厂默认口令"),
+    ("明文密钥", lambda c: not c.get("明文密钥"), "密钥必须来自环境变量或密钥库，不得明文入库"),
+    ("目录列举", lambda c: not c.get("目录列举"), "禁止开启目录浏览"),
+    ("跨域通配", lambda c: c.get("允许来源") not in ("*", "any"), "CORS 不得使用通配来源"),
+    ("传输加密", lambda c: str(c.get("最低TLS") or "") in ("1.2", "1.3"), "最低 TLS 版本须为 1.2 或 1.3"),
+    ("日志留存", lambda c: int(c.get("日志留存天") or 0) >= 30, "安全日志留存不少于 30 天"),
+    ("最小权限", lambda c: bool(c.get("最小权限")), "运行账号须遵循最小权限"),
+]
+
+
+def 安全_配置基线(参数):
+    配置 = 参数.get("配置")
+    if not isinstance(配置, dict):
+        return err("B004", "参数校验失败：缺少 配置")
+    检查 = []
+    for 名称, 判定, 说明 in _基线项:
+        try:
+            通过 = bool(判定(配置))
+        except (TypeError, ValueError):
+            通过 = False
+        检查.append({"项": 名称, "通过": 通过, "要求": 说明})
+    失败 = [c["项"] for c in 检查 if not c["通过"]]
+    结论 = "通过" if not 失败 else ("失败" if len(失败) >= 3 else "告警")
+    return ok({"检查": 检查, "未通过": 失败, "结论": 结论,
+               "检查项数": len(检查)})
+
+
+# 已知高危版本样例规则：仅作演示与自检，不构成完整漏洞库；1.6 C1 起本副本为唯一权威兜底，1.8 C5 起与数据件同为 5 元组（含 建议版本 / 建议动作）
+_漏洞规则内建 = [
+    ("log4j-core", r"^2\.(0|1|2|3|4|5|6|7|8|9|10|11|12|13|14)(\.\d+)?$", "Log4Shell 类远程代码执行风险", "2.17.2", "升级到 2.17.2 及以上；无法升级则移除 JndiLookup 类并禁用 JNDI"),
+    ("fastjson", r"^1\.2\.(2[0-4]|4[0-7])$", "反序列化远程代码执行风险", "1.2.83", "升级到 1.2.83 及以上；关闭 autoType 并启用安全模式"),
+    ("struts2-core", r"^2\.(3|5)\.", "OGNL 表达式注入风险", "6.4.0", "升级到 6.4.0 及以上；无法升级则下线暴露的 OGNL 入口"),
+    ("jquery", r"^(1\.|2\.|3\.[0-4]\.)", "DOM 型跨站脚本风险", "3.7.1", "升级到 3.7.1 及以上；同步复核 .html() 与 $() 的 HTML 拼接点"),
+    ("lodash", r"^(4\.17\.(0|1[0-9]|20))$", "原型污染风险", "4.17.21", "升级到 4.17.21 及以上；复核 merge/defaultsDeep 的输入来源"),
+    ("openssl", r"^1\.0\.", "已停止维护的加密库版本", "1.1.1w 或 3.x LTS", "升级到受维护分支；同步替换绑定旧 ABI 的二进制依赖"),
+    ("pyyaml", r"^5\.[0-3]", "不安全反序列化风险", "6.0.2", "升级到 6.0.2 及以上；一律改用 safe_load"),
+    ("requests", r"^(2\.[0-9]|2\.1[0-9])\.", "证书校验历史缺陷", "2.32.3", "升级到 2.32.3 及以上；显式传入 verify 与超时"),
+]
+
+
+def 安全_依赖核查(参数):
+    依赖 = 参数.get("依赖")
+    if not isinstance(依赖, list):
+        return err("B004", "参数校验失败：缺少 依赖 数组")
+    规范 = []
+    for 项 in 依赖:
+        if not isinstance(项, dict) or not 项.get("名"):
+            return err("B004", "参数校验失败：依赖元素必须含 名")
+        规范.append((str(项["名"]).lower(), str(项.get("版本") or "")))
+    命中, 未知 = _比对已规范(规范)
+    return ok({"依赖数": len(依赖), "命中": 命中, "规则外依赖": 未知,
+               "结论": "需升级" if 命中 else "无命中",
+               "规则说明": "内置样例规则 %d 条，正式交付须接 CVE 库复核" % len(_漏洞规则)})
+
+
+def _规范依赖(依赖):
+    """把依赖数组规范为 [(名, 版本)]。元素支持：
+    对象 {名,版本}；字符串『名@版本』『名 版本』『名』。非法元素返回 None（调用方回 B004）。"""
+    出 = []
+    for 项 in 依赖:
+        if isinstance(项, dict):
+            名 = str(项.get("名") or "").strip().lower()
+            版本号 = str(项.get("版本") or "").strip()
+        elif isinstance(项, str):
+            串 = 项.strip()
+            if "@" in 串:
+                左, 右 = 串.rsplit("@", 1)
+                名, 版本号 = 左.strip().lower(), 右.strip()
+            else:
+                段 = 串.split(None, 1)
+                名 = 段[0].strip().lower()
+                版本号 = 段[1].strip() if len(段) > 1 else ""
+        else:
+            return None
+        if not 名:
+            return None
+        出.append((名, 版本号))
+    return 出
+
+
+def _取建议(规则):
+    """取规则的建议版本与建议动作；旧 3 元组规则按空串退化，返回 (建议版本, 建议动作)。"""
+    return (规则[3] if len(规则) > 3 else "", 规则[4] if len(规则) > 4 else "")
+
+def _比对已规范(规范):
+    """规则比对内核。入参为已规范的 [(名, 版本)]，返回 (命中, 未知)。
+    调用方负责入参校验与命名规范化，本函数不做形态判定。"""
+    命中 = []
+    未知 = []
+    for 名, 版本号 in 规范:
+        规则 = next((r for r in _漏洞规则 if r[0] == 名), None)
+        if not 规则:
+            未知.append(名)
+            continue
+        if 版本号 and re.search(规则[1], 版本号):
+            建版, 建作 = _取建议(规则)
+            命中.append({"名": 名, "版本": 版本号, "风险": 规则[2],
+                         "建议版本": 建版, "建议动作": 建作})
+    return 命中, 未知
+
+
+def _比对依赖(依赖):
+    规范 = _规范依赖(依赖)
+    if 规范 is None:
+        return None, None
+    return _比对已规范(规范)
+
+
+_依赖jar规则 = re.compile(r"^(?P<名>.+?)-(?P<版本>\d[\w.\-]*?)\.jar$", re.IGNORECASE)
+_跳过jar尾 = ("-sources", "-javadoc", "-tests", "-test")
+
+# ---- 1.5 新增：依赖源扩展（C4）与 dll 退化取版本（C2 退化版）----
+# 口径：全部按纯文本解析，零第三方依赖；不解析 dll 的 PE 资源，不读压缩包内部。
+_依赖req行 = re.compile(r"^(?P<名>[A-Za-z0-9][A-Za-z0-9._\-]*)(?:\[[^\]]*\])?\s*(?P<spec>[<>=!~][^;]*)?\s*(?:;.*)?$")
+_依赖req版 = re.compile(r"[<>=!~]=?\s*([0-9][\w.\-+]*)")
+_依赖pom块 = re.compile(r"<dependency>(.*?)</dependency>", re.S | re.I)
+_依赖pom名 = re.compile(r"<artifactId>\s*([^<]+?)\s*</artifactId>", re.I)
+_依赖pom版 = re.compile(r"<version>\s*([^<]+?)\s*</version>", re.I)
+_依赖gomod块 = re.compile(r"require\s*\((.*?)\)", re.S)
+_依赖gomod键值 = re.compile(r'^(name|version)\s*=\s*"([^"]*)"')
+_锁文件名 = ("package-lock.json", "npm-shrinkwrap.json", "cargo.lock", "poetry.lock",
+             "pipfile.lock", "yarn.lock")
+_版本文本名 = ("version", "version.txt", ".version")
+# 1.7 新增（C6-1/C6-3）：yarn 版本行兼容 v1 引号式与 Berry 冒号式；dll 同名版本文件后缀
+_依赖yarn版 = re.compile(r'^\s+version\s*:?\s*"?([^"\s]+)"?\s*(?:#.*)?$')
+_同名版本后缀 = (".version", ".ver")
+_拓展扫描说明 = ("1.5 扩展：另识别 requirements*.txt、pom.xml、go.mod 与 package-lock/shrinkwrap/"
+                 "Cargo.lock/poetry.lock/Pipfile.lock/yarn.lock；dll 仅取文件名与同目录 "
+                 "VERSION/version.txt/.version 首行，不解析 PE 资源；原有 jar/dist-info/"
+                 "package.json 口径不变，来源计数四键保持原义")
+
+
+def _读轻(路):
+    """容错读文本（不抛），供新源解析使用。"""
+    try:
+        with io.open(路, "r", encoding="utf-8-sig", errors="replace") as f:
+            return f.read(1 << 20)
+    except OSError:
+        return ""
+
+
+def _解析_requirements(文本):
+    出 = []
+    for 行 in 文本.splitlines():
+        行 = 行.strip()
+        if not 行 or 行.startswith("-"):
+            continue
+        行 = 行.split("#", 1)[0].split(";", 1)[0].strip()
+        m = _依赖req行.match(行)
+        if not m:
+            continue
+        v = _依赖req版.search(m.group("spec") or "")
+        出.append((m.group("名"), v.group(1) if v else ""))
+    return 出
+
+
+def _解析_pom(文本):
+    出 = []
+    for 块 in _依赖pom块.findall(文本):
+        名 = _依赖pom名.search(块)
+        if not 名:
+            continue
+        版 = _依赖pom版.search(块)
+        出.append((名.group(1).strip(), 版.group(1).strip() if 版 else ""))
+    return 出
+
+
+def _解析_gomod(文本):
+    出 = []
+    分段 = [块 for 块 in _依赖gomod块.findall(文本)]
+    for 块 in 分段:
+        for 行 in 块.splitlines():
+            行 = 行.split("//", 1)[0].strip()
+            if not 行:
+                continue
+            段 = 行.split()
+            if len(段) >= 2 and 段[1].startswith("v"):
+                出.append((段[0], 段[1][1:]))
+    for 行 in 文本.splitlines():
+        行 = 行.split("//", 1)[0].strip()
+        if 行.startswith("require ") and not 行[len("require "):].lstrip().startswith("("):
+            段 = 行[len("require "):].split()
+            if len(段) >= 2 and 段[1].startswith("v"):
+                出.append((段[0], 段[1][1:]))
+    return 出
+
+
+def _解析_键值锁(文本):
+    """Cargo.lock / poetry.lock 的 [[package]] 段。
+    1.7（C6-2）：改段级累积、收尾统一出口——name 与 version 顺序无关、不要求相邻两行，
+    段内其他键不干扰；此前"配齐即封段"会让 version 行在 name 之前的段整体静默丢失。"""
+    出 = []
+    段 = {}
+
+    def 收段():
+        if 段.get("name") and 段.get("version"):
+            出.append((段["name"], 段["version"]))
+
+    for 行 in 文本.splitlines():
+        s = 行.strip()
+        if s == "[[package]]":
+            收段()
+            段 = {}
+            continue
+        m = _依赖gomod键值.match(s)
+        if m:
+            段.setdefault(m.group(1), m.group(2))
+    收段()
+    return 出
+
+
+def _解析_包锁(包):
+    """package-lock.json / npm-shrinkwrap.json。"""
+    出 = []
+    if not isinstance(包, dict):
+        return 出
+    分组 = 包.get("packages")
+    if isinstance(分组, dict):
+        for 键, 值 in 分组.items():
+            if not 键 or not isinstance(值, dict):
+                continue
+            名 = 值.get("name") or str(键).rsplit("node_modules/", 1)[-1]
+            if 名:
+                出.append((str(名), str(值.get("version") or "")))
+    依赖段 = 包.get("dependencies")
+    if isinstance(依赖段, dict):
+        for 名, 值 in 依赖段.items():
+            if isinstance(值, dict):
+                出.append((str(名), str(值.get("version") or "")))
+    return 出
+
+
+def _解析_pipfile锁(包):
+    出 = []
+    if not isinstance(包, dict):
+        return 出
+    for 段 in ("default", "develop"):
+        表 = 包.get(段)
+        if isinstance(表, dict):
+            for 名, 值 in 表.items():
+                if isinstance(值, dict):
+                    版 = str(值.get("version") or "").lstrip("= ")
+                elif isinstance(值, str):
+                    版 = 值.lstrip("= ")
+                else:
+                    版 = ""
+                出.append((str(名), 版))
+    return 出
+
+
+def _yarn段名(段):
+    """1.7 新增（C6-1）：从 yarn 段头别名取包名，兼容 pkg@range 与 @scope/pkg@npm:range。"""
+    段 = str(段).strip().strip('"').strip("'")
+    if not 段 or "@workspace:" in 段:
+        return ""
+    位 = 段.find("@", 1) if 段.startswith("@") else 段.find("@")
+    return 段[:位].strip() if 位 > 0 else 段
+
+
+def _解析_yarn锁(文本):
+    """1.7（C6-1）：段头进入时先重置别名集（防上一段无 version 行时残留污染下一段）；
+    兼容 Yarn Berry（v2+）的 `version: x` 形式与 `__metadata` 元数据段。"""
+    出 = []
+    名们 = []
+    for 行 in 文本.splitlines():
+        if not 行.strip() or 行.lstrip().startswith("#"):
+            continue
+        if not 行.startswith((" ", "\t")) and 行.rstrip().endswith(":"):
+            名们 = []
+            段头 = 行.strip().rstrip(":").strip()
+            if 段头.startswith("__"):
+                continue
+            for 段 in 段头.split(","):
+                名 = _yarn段名(段)
+                if 名:
+                    名们.append(名)
+            continue
+        m = _依赖yarn版.match(行)
+        if m and 名们:
+            for 名 in 名们:
+                出.append((名, m.group(1)))
+            名们 = []
+    return 出
+
+
+def _同目录版本文本(目录, 缓存):
+    """C2 退化版：只读同目录 VERSION / version.txt / .version 的首行，不解析 PE 资源。"""
+    if 目录 in 缓存:
+        return 缓存[目录]
+    值 = ""
+    try:
+        名们 = sorted(os.listdir(目录))
+    except OSError:
+        名们 = []
+    for 名 in 名们:
+        if 名.lower() in _版本文本名 and os.path.isfile(os.path.join(目录, 名)):
+            with io.open(os.path.join(目录, 名), "r", encoding="utf-8-sig", errors="replace") as f:
+                首 = f.readline().strip()
+            if 首:
+                值 = 首[:64]
+            break
+    缓存[目录] = 值
+    return 值
+
+
+def _同dll版本文本(目录, dll名, 缓存):
+    """1.7 新增（C6-3）：dll 同名版本文件优先（<主名>.version / <主名>.ver），取不到返回空串。"""
+    主 = os.path.splitext(str(dll名))[0]
+    键 = ("dll", os.path.abspath(目录), 主)
+    if 键 in 缓存:
+        return 缓存[键]
+    值 = ""
+    for 尾 in _同名版本后缀:
+        路 = os.path.join(目录, 主 + 尾)
+        if os.path.isfile(路):
+            首 = ""
+            try:
+                with io.open(路, "r", encoding="utf-8-sig", errors="replace") as f:
+                    首 = f.readline().strip()
+            except OSError:
+                首 = ""
+            if 首:
+                值 = 首[:64]
+                break
+    缓存[键] = 值
+    return 值
+
+
+def _扫依赖目录(根, 深度上限, 文件上限):
+    """1.3 新增：按目录扫描依赖线索（只读）。识别 jar 文件名、*.dist-info/*.egg-info 目录名、
+    package.json 的依赖段。不解析 dll 版本、不读压缩包内部。返回 (依赖数组, 统计, 说明)。"""
+    依赖 = []
+    见 = set()
+    统计 = {"jar": 0, "distinfo": 0, "packagejson": 0, "跳过": 0}
+    拓展 = {"requirements": 0, "pom": 0, "gomod": 0, "lockfile": 0, "dll": 0, "version": 0}
+    版缓存 = {}
+    文件数 = 0
+    截断 = False
+
+    def 加(名, 版本号):
+        if not 名:
+            return
+        键 = (str(名).lower(), str(版本号))
+        if 键 in 见:
+            return
+        见.add(键)
+        依赖.append({"名": str(名).lower(), "版本": str(版本号)})
+
+    def 层数(路):
+        return len([x for x in os.path.abspath(路).replace("/", os.sep).split(os.sep) if x])
+
+    根 = os.path.abspath(str(根))
+    基本深 = 层数(根)
+    for 现目录, 子目录, 文件名们 in os.walk(根):
+        if 文件数 > 文件上限:
+            截断 = True
+            break
+        if 层数(现目录) - 基本深 >= 深度上限:
+            子目录[:] = []
+        else:
+            子目录[:] = sorted(子目录)
+        for 项 in list(子目录):
+            低 = 项.lower()
+            if 低.endswith((".dist-info", ".egg-info")):
+                统计["distinfo"] += 1
+                名版本 = 项[: -len(".dist-info")] if 低.endswith(".dist-info") else 项[: -len(".egg-info")]
+                if "-" in 名版本:
+                    左, 右 = 名版本.rsplit("-", 1)
+                    加(左, 右)
+                else:
+                    加(名版本, "")
+        本目录dll数 = len([x for x in 文件名们 if x.lower().endswith(".dll")])
+        for 名 in 文件名们:
+            文件数 += 1
+            if 文件数 > 文件上限:
+                截断 = True
+                break
+            低 = 名.lower()
+            if 低.endswith(".jar"):
+                if any(低.endswith(s + ".jar") for s in _跳过jar尾):
+                    统计["跳过"] += 1
+                    continue
+                m = _依赖jar规则.match(名)
+                if m and not any(m.group("名").lower().endswith(t) for t in _跳过jar尾):
+                    统计["jar"] += 1
+                    加(m.group("名"), m.group("版本"))
+                else:
+                    统计["跳过"] += 1
+            elif 低 == "package.json":
+                try:
+                    with io.open(os.path.join(现目录, 名), "r", encoding="utf-8-sig") as f:
+                        包 = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(包, dict):
+                    continue
+                统计["packagejson"] += 1
+                for 段 in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+                    表 = 包.get(段)
+                    if isinstance(表, dict):
+                        for 名2, 版本2 in 表.items():
+                            加(名2, str(版本2).lstrip("^~>=< ="))
+            elif 低.endswith(".dll"):
+                拓展["dll"] += 1
+                # 1.7（C6-3）：先取同名版本文件；取不到再按原目录级退化口径（仅本目录仅 1 个 dll）
+                有文本 = _同dll版本文本(现目录, 名, 版缓存)
+                if not 有文本 and 本目录dll数 == 1:
+                    有文本 = _同目录版本文本(现目录, 版缓存)
+                if 有文本:
+                    拓展["version"] += 1
+                加(名[: -4], 有文本)
+            elif 低.startswith("requirements") and 低.endswith(".txt"):
+                拓展["requirements"] += 1
+                for 名3, 版本3 in _解析_requirements(_读轻(os.path.join(现目录, 名))):
+                    加(名3, 版本3)
+            elif 低 == "pom.xml":
+                拓展["pom"] += 1
+                for 名3, 版本3 in _解析_pom(_读轻(os.path.join(现目录, 名))):
+                    加(名3, 版本3)
+            elif 低 == "go.mod":
+                拓展["gomod"] += 1
+                for 名3, 版本3 in _解析_gomod(_读轻(os.path.join(现目录, 名))):
+                    加(名3, 版本3)
+            elif 低 in _锁文件名:
+                拓展["lockfile"] += 1
+                文 = _读轻(os.path.join(现目录, 名))
+                if 低 in ("package-lock.json", "npm-shrinkwrap.json", "pipfile.lock"):
+                    try:
+                        包2 = json.loads(文)
+                    except ValueError:
+                        包2 = None
+                    对 = _解析_pipfile锁(包2) if 低 == "pipfile.lock" else _解析_包锁(包2)
+                elif 低 == "yarn.lock":
+                    对 = _解析_yarn锁(文)
+                else:
+                    对 = _解析_键值锁(文)
+                for 名3, 版本3 in 对:
+                    加(名3, 版本3)
+    说明 = ("扫描识别 jar 文件名、*.dist-info/*.egg-info 目录名、package.json 依赖段；"
+            "不解析 dll 版本、不读压缩包内部，命中结论须以实际依赖声明复核")
+    return 依赖, {"jar": 统计["jar"], "distinfo": 统计["distinfo"],
+                  "packagejson": 统计["packagejson"], "跳过": 统计["跳过"],
+                  "文件数": 文件数, "截断": 截断, "拓展": dict(拓展)}, 说明
+
+
+def 安全_依赖核查_清单(参数):
+    """1.2 新增：一步读应用清单（ZHC-APP-1.0）并核依赖，省去『读清单 + 核依赖』两次调用。
+    1.3 增量：清单与路径均缺省时可按 目录 扫描自动取依赖（只读，结果字段与清单模式同构）。"""
+    清单 = 参数.get("清单")
+    路径 = None
+    if 清单 is None:
+        路径 = 参数.get("路径")
+        if not 路径:
+            目录 = 参数.get("目录")
+            if not 目录:
+                return err("B004", "参数校验失败：需要 清单、路径 或 目录")
+            目录, 错误 = _查可写(目录)
+            if 错误:
+                return 错误
+            if not os.path.isdir(目录):
+                return err("B004", "参数校验失败：目录不存在（%s）" % 目录)
+            深度 = 参数.get("深度")
+            if 深度 is None:
+                深度 = 3
+            try:
+                深度 = max(1, min(8, int(深度)))
+            except (TypeError, ValueError):
+                return err("B004", "参数校验失败：深度 必须是整数")
+            上限 = 参数.get("上限")
+            if 上限 is None:
+                上限 = 20000
+            try:
+                上限 = max(1, min(200000, int(上限)))
+            except (TypeError, ValueError):
+                return err("B004", "参数校验失败：上限 必须是整数")
+            依赖, 计, 扫描说明 = _扫依赖目录(目录, 深度, 上限)
+            命中, 未知 = _比对依赖(依赖)
+            if 命中 is None:
+                return err("B004", "参数校验失败：扫描出的依赖元素非法")
+            return ok({"清单口径": "", "应用": None, "版本": None,
+                       "文件数": 计["文件数"], "依赖数": len(依赖),
+                       "命中": 命中, "规则外依赖": 未知,
+                       "结论": "需升级" if 命中 else "无命中",
+                       "规则说明": "内置样例规则 %d 条，正式交付须接 CVE 库复核" % len(_漏洞规则),
+                       "清单路径": "",
+                       "依赖清单": ["%s@%s" % (d["名"], d["版本"]) if d["版本"] else d["名"] for d in 依赖],
+                       "扫描": {"根目录": 目录, "深度": 深度, "文件数": 计["文件数"],
+                                "截断": 计["截断"],
+                                "来源计数": {"jar": 计["jar"], "distinfo": 计["distinfo"],
+                                             "packagejson": 计["packagejson"], "跳过": 计["跳过"]},
+                                "拓展来源计数": dict(计.get("拓展") or {}),
+                                "说明": 扫描说明,
+                                "拓展说明": _拓展扫描说明}})
+        文本, 错误 = _读文本(路径)
+        if 错误:
+            return 错误
+        try:
+            清单 = json.loads(文本)
+        except ValueError as e:
+            return err("B004", "参数校验失败：清单不是合法 JSON（%s）" % e)
+    if not isinstance(清单, dict):
+        return err("B004", "参数校验失败：清单 必须是对象")
+    依赖 = 清单.get("依赖")
+    if 依赖 is None:
+        依赖 = []
+    if not isinstance(依赖, list):
+        return err("B004", "参数校验失败：清单内 依赖 必须是数组")
+    命中, 未知 = _比对依赖(依赖)
+    if 命中 is None:
+        return err("B004", "参数校验失败：依赖元素须为含 名 的对象或『名@版本』字符串")
+    文件们 = 清单.get("文件")
+    结果 = {"清单口径": str(清单.get("口径") or ""),
+            "应用": 清单.get("名称"), "版本": 清单.get("版本"),
+            "文件数": len(文件们) if isinstance(文件们, list) else 0,
+            "依赖数": len(依赖), "命中": 命中, "规则外依赖": 未知,
+            "结论": "需升级" if 命中 else "无命中",
+            "规则说明": "内置样例规则 %d 条，正式交付须接 CVE 库复核" % len(_漏洞规则),
+            "清单路径": os.path.abspath(路径) if 路径 else ""}
+    return ok(结果)
+
+
+# ================= 二、交互式网站开发支持 =================
+
+def _转义(s):
+    if s is None:
+        return ""
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;").replace("'", "&#39;"))
+
+
+_样式 = """
+:root{--fg:#1b1f24;--bg:#ffffff;--line:#e3e6ea;--head:#f5f7fa;--accent:#2b6cb0}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;font:15px/1.6 "Microsoft YaHei",system-ui,sans-serif;color:var(--fg);background:var(--bg)}
+h1{font-size:20px;margin:0 0 16px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:6px;min-width:220px;font:inherit}
+button{padding:7px 12px;border:1px solid var(--line);background:var(--head);border-radius:6px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{background:var(--head);cursor:pointer;user-select:none;white-space:nowrap}
+th:hover{color:var(--accent)}
+tbody tr:hover{background:#fafbfc}
+.meta{color:#6b7280;font-size:13px}
+@media (max-width:640px){body{padding:12px}th,td{padding:6px}}
+""".strip()
+
+_脚本 = """
+(function(){
+  var rows=[], view=[], page=1, sortKey=-1, sortAsc=true;
+  var tbody=document.getElementById('tbody'), q=document.getElementById('q');
+  var info=document.getElementById('info'), prev=document.getElementById('prev'),
+      next=document.getElementById('next'), size=parseInt(document.getElementById('psize').value,10);
+  function render(){
+    var frag=document.createDocumentFragment(), s=(page-1)*size, e=Math.min(s+size,view.length);
+    for(var i=s;i<e;i++){
+      var tr=document.createElement('tr');
+      for(var j=0;j<rows[0].length;j++){
+        var td=document.createElement('td');
+        td.textContent=(view[i][j]===null||view[i][j]===undefined)?'':String(view[i][j]);
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    tbody.innerHTML=''; tbody.appendChild(frag);
+    info.textContent='共 '+view.length+' 行 · 第 '+page+' / '+Math.max(1,Math.ceil(view.length/size))+' 页';
+    prev.disabled=(page<=1); next.disabled=(e>=view.length);
+  }
+  function filter(){
+    var k=(q.value||'').toLowerCase();
+    view=k?rows.filter(function(r){return r.join(' ').toLowerCase().indexOf(k)>=0;}):rows.slice();
+    page=1; render();
+  }
+  q.addEventListener('input', filter);
+  prev.addEventListener('click', function(){ if(page>1){page--;render();} });
+  next.addEventListener('click', function(){ if(page*size<view.length){page++;render();} });
+  Array.prototype.forEach.call(document.querySelectorAll('th[data-col]'), function(th){
+    th.addEventListener('click', function(){
+      var c=parseInt(th.getAttribute('data-col'),10);
+      if(sortKey===c){ sortAsc=!sortAsc; } else { sortKey=c; sortAsc=true; }
+      var dir=sortAsc?1:-1;
+      view.sort(function(a,b){
+        var x=a[c], y=b[c], nx=parseFloat(x), ny=parseFloat(y);
+        if(!isNaN(nx)&&!isNaN(ny)) return (nx-ny)*dir;
+        return String(x).localeCompare(String(y),'zh')*dir;
+      });
+      page=1; render();
+    });
+  });
+  rows=window.__ZHC_ROWS__||[]; view=rows.slice(); render();
+})();
+""".strip()
+
+_脚本_类型 = """
+(function(){
+  var rows=[], view=[], page=1, sortKey=-1, sortAsc=true;
+  var tbody=document.getElementById('tbody'), q=document.getElementById('q');
+  var info=document.getElementById('info'), prev=document.getElementById('prev'),
+      next=document.getElementById('next'), size=parseInt(document.getElementById('psize').value,10);
+  function render(){
+    var frag=document.createDocumentFragment(), s=(page-1)*size, e=Math.min(s+size,view.length);
+    for(var i=s;i<e;i++){
+      var tr=document.createElement('tr');
+      for(var j=0;j<rows[0].length;j++){
+        var td=document.createElement('td');
+        td.textContent=(view[i][j]===null||view[i][j]===undefined)?'':String(view[i][j]);
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    tbody.innerHTML=''; tbody.appendChild(frag);
+    info.textContent='共 '+view.length+' 行 · 第 '+page+' / '+Math.max(1,Math.ceil(view.length/size))+' 页';
+    prev.disabled=(page<=1); next.disabled=(e>=view.length);
+  }
+  function filter(){
+    var k=(q.value||'').toLowerCase();
+    view=k?rows.filter(function(r){return r.join(' ').toLowerCase().indexOf(k)>=0;}):rows.slice();
+    page=1; render();
+  }
+  q.addEventListener('input', filter);
+  prev.addEventListener('click', function(){ if(page>1){page--;render();} });
+  next.addEventListener('click', function(){ if(page*size<view.length){page++;render();} });
+  Array.prototype.forEach.call(document.querySelectorAll('th[data-col]'), function(th){
+    th.addEventListener('click', function(){
+      var c=parseInt(th.getAttribute('data-col'),10);
+      var t=th.getAttribute('data-type')||'auto';
+      if(sortKey===c){ sortAsc=!sortAsc; } else { sortKey=c; sortAsc=true; }
+      var dir=sortAsc?1:-1;
+      view.sort(function(a,b){
+        var x=a[c], y=b[c];
+        if(t==='num'){
+          var nx=parseFloat(x), ny=parseFloat(y), bx=isNaN(nx), by=isNaN(ny);
+          if(bx&&by) return 0;
+          if(bx) return 1;
+          if(by) return -1;
+          return (nx-ny)*dir;
+        }
+        if(t==='date'){
+          var dx=Date.parse(x), dy=Date.parse(y), ex=isNaN(dx), ey=isNaN(dy);
+          if(ex&&ey) return String(x).localeCompare(String(y),'zh')*dir;
+          if(ex) return 1;
+          if(ey) return -1;
+          return (dx-dy)*dir;
+        }
+        return String(x).localeCompare(String(y),'zh')*dir;
+      });
+      page=1; render();
+    });
+  });
+  rows=window.__ZHC_ROWS__||[]; view=rows.slice(); render();
+})();
+""".strip()
+
+# 列类型（1.2 新增可选参数）：中文取值 → 内部短码
+_列类型映射 = {"数值": "num", "日期": "date", "文本": "txt", "自动": "auto"}
+_日期形态 = re.compile(r"^\d{4}[-/]\d{1,2}[-/]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?$")
+
+
+def _是数值(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return True
+    if isinstance(v, str):
+        try:
+            float(v.strip())
+            return True
+        except ValueError:
+            return False
+    return False
+
+
+def _推断列类型(行, i):
+    值们 = []
+    for r in 行:
+        v = r[i]
+        if v is None:
+            continue
+        if isinstance(v, str) and not v.strip():
+            continue
+        值们.append(v)
+    if not 值们:
+        return "txt"
+    if all(_是数值(v) for v in 值们):
+        return "num"
+    if all(_日期形态.match(str(v).strip()) for v in 值们):
+        return "date"
+    return "txt"
+
+
+def _解析列类型(取值, 列名, 行):
+    """把 列类型 参数解析为与列等长的短码数组。返回 (短码数组, 错误)。
+    数组形态按列位；对象形态按列名覆盖，未覆盖列按 自动 推断。"""
+    if isinstance(取值, list):
+        if len(取值) != len(列名):
+            return None, err("B004", "参数校验失败：列类型 数组长度应等于列数 %d" % len(列名))
+        原表 = 取值
+    elif isinstance(取值, dict):
+        未知列 = [k for k in 取值 if k not in 列名]
+        if 未知列:
+            return None, err("B004", "参数校验失败：列类型 含未知列名 %s" % "、".join(未知列))
+        原表 = [取值.get(c, "自动") for c in 列名]
+    else:
+        return None, err("B004", "参数校验失败：列类型 必须是数组或对象")
+    出 = []
+    for i, v in enumerate(原表):
+        if not isinstance(v, str) or v not in _列类型映射:
+            return None, err("B004", "参数校验失败：列类型 取值只能是 %s" % "、".join(_列类型映射))
+        码值 = _列类型映射[v]
+        if 码值 == "auto":
+            码值 = _推断列类型(行, i) if 行 else "txt"
+        出.append(码值)
+    return 出, None
+
+
+_样式_冻结 = "thead th{position:sticky;top:0;z-index:2}"
+
+
+def _解析列宽(取值, 列名):
+    """1.3 新增：把 列宽 参数解析为与列等长的 CSS 宽度串（空串=该列不设宽）。返回 (数组, 错误)。
+    接受正数（按 px）、『数字px』、『数字%』、auto、空；不支持 calc/fit-content 等表达式。"""
+    def 规范(v):
+        if v is None:
+            return ""
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, (int, float)):
+            return ("%gpx" % float(v)) if float(v) > 0 else None
+        if isinstance(v, str):
+            串 = v.strip().lower()
+            if 串 in ("", "auto"):
+                return ""
+            m = re.fullmatch(r"(\d+(?:\.\d+)?)(px|%)", 串)
+            if not m or float(m.group(1)) <= 0:
+                return None
+            return m.group(1) + m.group(2)
+        return None
+
+    if isinstance(取值, list):
+        if len(取值) != len(列名):
+            return None, err("B004", "参数校验失败：列宽 数组长度应等于列数 %d" % len(列名))
+        原表 = 取值
+    elif isinstance(取值, dict):
+        未知列 = [k for k in 取值 if k not in 列名]
+        if 未知列:
+            return None, err("B004", "参数校验失败：列宽 含未知列名 %s" % "、".join(未知列))
+        原表 = [取值.get(c) for c in 列名]
+    else:
+        return None, err("B004", "参数校验失败：列宽 必须是数组或对象")
+    出 = []
+    for v in 原表:
+        码值 = 规范(v)
+        if 码值 is None:
+            return None, err("B004", "参数校验失败：列宽 取值只能是正数、数字px、数字%、auto 或空")
+        出.append(码值)
+    return 出, None
+
+
+def 页面_导出交互(参数):
+    表, 错误 = _取表(参数)
+    if 错误:
+        return 错误
+    列名, 行 = 表
+    if not 行:
+        return err("B004", "参数校验失败：表 无数据行，拒绝生成空页")
+    标题 = str(参数.get("标题") or "ZHC 交互数据页")
+    交互 = 参数.get("交互") or {}
+    if not isinstance(交互, dict):
+        return err("B004", "参数校验失败：交互 必须是对象")
+    页大小 = 交互.get("页大小")
+    if 页大小 is None:
+        页大小 = 20
+    try:
+        页大小 = max(1, min(200, int(页大小)))
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：页大小 必须是整数")
+    类型们 = None
+    if 参数.get("列类型") is not None:
+        类型们, 类型错误 = _解析列类型(参数.get("列类型"), 列名, 行)
+        if 类型错误:
+            return 类型错误
+    宽度们 = None
+    if 参数.get("列宽") is not None:
+        宽度们, 宽错 = _解析列宽(参数.get("列宽"), 列名)
+        if 宽错:
+            return 宽错
+    冻结 = 参数.get("冻结首行")
+    if 冻结 is None:
+        冻结 = False
+    if not isinstance(冻结, bool):
+        return err("B004", "参数校验失败：冻结首行 必须是布尔")
+    列组 = ""
+    if 宽度们 is not None:
+        列组 = "<colgroup>%s</colgroup>\n" % "".join(
+            ('<col style="width:%s">' % w) if w else "<col>" for w in 宽度们)
+    样式 = _样式 + ("\n" + _样式_冻结 if 冻结 else "")
+    if 类型们 is None:
+        头 = "".join('<th data-col="%d" title="点击排序">%s</th>' % (i, _转义(c))
+                     for i, c in enumerate(列名))
+        脚本 = _脚本
+    else:
+        头 = "".join('<th data-col="%d" data-type="%s" title="点击排序">%s</th>'
+                     % (i, 类型们[i], _转义(c)) for i, c in enumerate(列名))
+        脚本 = _脚本_类型
+    体 = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % _转义(v) for v in r) for r in 行)
+    数据 = json.dumps(行, ensure_ascii=False)
+    数据 = 数据.replace("</", "<\\/")
+    文档 = (
+        "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+        "<title>%s</title>\n<style>%s</style>\n</head>\n<body>\n<h1>%s</h1>\n"
+        "<div class=\"bar\">\n<input id=\"q\" type=\"search\" placeholder=\"搜索…\">\n"
+        "<select id=\"psize\" hidden><option>%d</option></select>\n"
+        "<button id=\"prev\">上一页</button><button id=\"next\">下一页</button>\n"
+        "<span class=\"meta\" id=\"info\"></span>\n</div>\n"
+        "<table>\n%s<thead><tr>%s</tr></thead>\n<tbody id=\"tbody\"><noscript>%s</noscript></tbody>\n"
+        "</table>\n<script>window.__ZHC_ROWS__=%s;</script>\n<script>%s</script>\n</body>\n</html>\n"
+    ) % (_转义(标题), 样式, _转义(标题), 页大小, 列组, 头, 体, 数据, 脚本)
+    结果 = {"标题": 标题, "行数": len(行), "列数": len(列名), "页大小": 页大小,
+            "字节": len(文档.encode("utf-8")), "外部依赖": 0,
+            "交互": ["搜索过滤", "表头排序", "分页"]}
+    if 类型们 is not None:
+        结果["列类型"] = 类型们
+    if 宽度们 is not None:
+        结果["列宽"] = 宽度们
+        结果["交互"].append("列宽")
+    if 冻结:
+        结果["冻结首行"] = True
+        结果["交互"].append("冻结首行")
+    路径 = 参数.get("路径")
+    if 路径:
+        目标, 错误2 = _取路径(参数, ".html")
+        if 错误2:
+            return 错误2
+        错误3 = _写文本(目标, 文档)
+        if 错误3:
+            return 错误3
+        结果["路径"] = 目标
+    else:
+        结果["文档"] = 文档
+    return ok(结果)
+
+
+# ================= 三、企业办公开发支持 =================
+
+_聚合方式 = ("计数", "合计", "均值", "最大", "最小")
+
+
+def 办公_报表汇总(参数):
+    表, 错误 = _取表(参数)
+    if 错误:
+        return 错误
+    列名, 行 = 表
+    分组列 = 参数.get("分组列")
+    if 分组列 not in 列名:
+        return err("B004", "参数校验失败：分组列 必须是表中已有列名")
+    聚合 = 参数.get("聚合")
+    if not isinstance(聚合, list) or not 聚合:
+        return err("B004", "参数校验失败：缺少 聚合 数组")
+    for a in 聚合:
+        if not isinstance(a, dict) or a.get("列") not in 列名:
+            return err("B004", "参数校验失败：聚合项 列 必须是表中已有列名")
+        if a.get("方式") not in _聚合方式:
+            return err("B004", "参数校验失败：聚合方式只能是 %s" % "、".join(_聚合方式))
+    gi = 列名.index(分组列)
+    桶 = {}
+    顺序 = []
+    for r in 行:
+        键 = "" if r[gi] is None else str(r[gi])
+        if 键 not in 桶:
+            桶[键] = []
+            顺序.append(键)
+        桶[键].append(r)
+    列出 = [{"名": 分组列, "类型": "文本"}] + [{"名": "%s_%s" % (a["列"], a["方式"]), "类型": "实数"} for a in 聚合]
+    行出 = []
+    for 键 in 顺序:
+        组 = 桶[键]
+        出 = [键]
+        for a in 聚合:
+            ci = 列名.index(a["列"])
+            数们 = [x for x in (_数(r[ci]) for r in 组) if x is not None]
+            if a["方式"] == "计数":
+                出.append(len(组))
+            elif not 数们:
+                出.append(None)
+            elif a["方式"] == "合计":
+                出.append(_json_safe(round(sum(数们), 4)))
+            elif a["方式"] == "均值":
+                出.append(_json_safe(round(sum(数们) / len(数们), 4)))
+            elif a["方式"] == "最大":
+                出.append(_json_safe(max(数们)))
+            else:
+                出.append(_json_safe(min(数们)))
+        行出.append(出)
+    结果 = {"表": {"列": 列出, "行": 行出}, "分组数": len(行出), "源行数": len(行)}
+    路径 = 参数.get("路径")
+    if 路径:
+        目标, 错误2 = _取路径(参数, ".csv")
+        if 错误2:
+            return 错误2
+        线 = [",".join('"%s"' % str(c["名"]).replace('"', '""') for c in 列出)]
+        for r in 行出:
+            线.append(",".join('"%s"' % ("" if v is None else str(v)).replace('"', '""') for v in r))
+        错误3 = _写文本(目标, "\n".join(线) + "\n")
+        if 错误3:
+            return 错误3
+        结果["路径"] = 目标
+    return ok(结果)
+
+
+# ================= 四、应用开发支持 =================
+
+def _摘要(路径):
+    h = hashlib.sha256()
+    with open(路径, "rb") as f:
+        for 块 in iter(lambda: f.read(65536), b""):
+            h.update(块)
+    return h.hexdigest().upper()
+
+
+def 应用_清单生成(参数):
+    名称 = str(参数.get("名称") or "").strip()
+    版本号 = str(参数.get("版本") or "").strip()
+    if not 名称:
+        return err("B004", "参数校验失败：缺少 名称")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", 版本号):
+        return err("B004", "参数校验失败：版本 必须是 主.次.修订 三段数字")
+    文件们 = 参数.get("文件")
+    if not isinstance(文件们, list) or not 文件们:
+        return err("B004", "参数校验失败：缺少 文件 数组")
+    条目 = []
+    总字节 = 0
+    for p in 文件们:
+        路径, 错误 = _查可写(p)
+        if 错误:
+            return 错误
+        if not os.path.isfile(路径):
+            return err("B004", "参数校验失败：文件不存在（%s）" % 路径)
+        字节 = os.path.getsize(路径)
+        总字节 += 字节
+        条目.append({"路径": 路径, "字节": 字节, "摘要": _摘要(路径)})
+    依赖 = 参数.get("依赖") or []
+    if not isinstance(依赖, list):
+        return err("B004", "参数校验失败：依赖 必须是数组")
+    清单 = {"口径": "ZHC-APP-1.0", "名称": 名称, "版本": 版本号,
+            "入口": str(参数.get("入口") or ""), "文件": 条目, "依赖": 依赖,
+            "总字节": 总字节, "文件数": len(条目),
+            "第三方依赖数": len(依赖), "算法": "sha256",
+            "生成时刻": time.strftime("%Y-%m-%d %H:%M:%S")}
+    结果 = dict(清单)
+    路径 = 参数.get("路径")
+    if 路径:
+        目标, 错误2 = _取路径(参数, ".json")
+        if 错误2:
+            return 错误2
+        错误3 = _写文本(目标, json.dumps(清单, ensure_ascii=False, indent=2) + "\n")
+        if 错误3:
+            return 错误3
+        结果["路径"] = 目标
+    return ok(结果)
+
+
+def 应用_打包核查(参数):
+    清单 = 参数.get("清单")
+    if not isinstance(清单, dict):
+        路径 = 参数.get("路径")
+        if not 路径:
+            return err("B004", "参数校验失败：需要 清单 或 路径")
+        文本, 错误 = _读文本(路径)
+        if 错误:
+            return 错误
+        try:
+            清单 = json.loads(文本)
+        except ValueError as e:
+            return err("B004", "参数校验失败：清单不是合法 JSON（%s）" % e)
+    上限 = 参数.get("单文件上限字节") or 64 * 1024 * 1024
+    检查 = []
+    版本号 = str(清单.get("版本") or "")
+    检查.append({"项": "版本三段式", "通过": bool(re.fullmatch(r"\d+\.\d+\.\d+", 版本号))})
+    文件们 = 清单.get("文件") or []
+    检查.append({"项": "文件非空", "通过": isinstance(文件们, list) and len(文件们) > 0})
+    检查.append({"项": "入口已声明", "通过": bool(str(清单.get("入口") or "").strip())})
+    超限 = [f.get("路径") for f in 文件们 if isinstance(f, dict) and int(f.get("字节") or 0) > 上限]
+    检查.append({"项": "单文件不超限", "通过": not 超限})
+    有摘要 = all(isinstance(f, dict) and re.fullmatch(r"[0-9A-F]{64}", str(f.get("摘要") or "")) for f in 文件们) if 文件们 else False
+    检查.append({"项": "摘要齐备", "通过": 有摘要})
+    检查.append({"项": "已签名", "通过": bool(清单.get("签名"))})
+    检查.append({"项": "零第三方依赖", "通过": int(清单.get("第三方依赖数") or 0) == 0})
+    未通过 = [c["项"] for c in 检查 if not c["通过"]]
+    结论 = "通过" if not 未通过 else ("失败" if len(未通过) >= 2 else "告警")
+    return ok({"检查": 检查, "未通过": 未通过, "结论": 结论, "超限文件": 超限,
+               "检查项数": len(检查)})
+
+
+def _是文本(路径):
+    """严格文本探测：头部 4 KiB 可 utf-8 严格解码，且不含除 \t\n\r\f\v 外的控制字节。
+    空文件按文本处理（由调用方另判零字节）。"""
+    try:
+        with open(路径, "rb") as f:
+            样本 = f.read(4096)
+    except OSError:
+        return False
+    if not 样本:
+        return True
+    try:
+        样本.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return not any(b < 0x20 and b not in (9, 10, 11, 12, 13) for b in 样本)
+
+
+def 应用_运行自检(参数):
+    入口 = 参数.get("入口")
+    if not 入口:
+        return err("B004", "参数校验失败：缺少 入口")
+    路径, 错误 = _查可写(入口)
+    if 错误:
+        return 错误
+    存在 = os.path.isfile(路径)
+    结果 = {"入口": 路径, "存在": 存在}
+    if not 存在:
+        结果.update({"结论": "失败", "原因": "入口文件不存在"})
+        return ok(结果)
+    字节 = os.path.getsize(路径)
+    结果["字节"] = 字节
+    try:
+        with open(路径, "rb") as f:
+            头 = f.read(4)
+    except OSError as e:
+        return err("B005", "读盘失败：%s" % e)
+    if 头[:2] == b"MZ":
+        形态 = "Windows 可执行"
+    elif 头[:4] == b"\x00asm":
+        形态 = "WebAssembly 模块"
+    elif 头[:2] == b"#!":
+        形态 = "脚本"
+    elif _是文本(路径):
+        形态 = "文本源码"
+    else:
+        形态 = "未知"
+    空 = 字节 == 0
+    结果.update({"形态": 形态, "空文件": 空,
+                 "结论": "失败" if 空 else "通过",
+                 "原因": "零字节" if 空 else ""})
+    return ok(结果)
+
+
+# ================= 五、PE 重打包比对（1.2 新增） =================
+
+_扫描上限缺省 = 32 * 1024 * 1024
+_asar标记 = b"app.asar"
+
+
+def _定位asar头(路径, 上限):
+    """1.3 新增：在文件前部定位 asar 头 JSON（含 files 键），只解析头不碰数据区。
+    返回 (头 dict 或 None, 起始偏移或 None, 说明)。"""
+    try:
+        with open(路径, "rb") as f:
+            前 = f.read(max(0, min(上限, 4 * 1024 * 1024)))
+    except OSError as e:
+        return None, None, "读取失败（%s）" % e
+    解码 = json.JSONDecoder()
+    for 位 in range(0, min(len(前), 4096)):
+        if 前[位:位 + 1] != b"{":
+            continue
+        try:
+            文 = 前[位:].decode("utf-8", "strict")
+        except UnicodeDecodeError:
+            break
+        try:
+            头, 用 = 解码.raw_decode(文)
+        except ValueError:
+            continue
+        if isinstance(头, dict) and isinstance(头.get("files"), dict):
+            return 头, 位, ""
+    return None, None, "未在前 %d 字节内定位到含 files 的 asar 头 JSON（可能非 asar 或头被加密）" % len(前)
+
+
+def _列asar文件(节点, 前缀, 出):
+    for 名, v in (节点.get("files") or {}).items():
+        if not isinstance(v, dict):
+            continue
+        路 = str(名) if not 前缀 else 前缀 + "/" + str(名)
+        if isinstance(v.get("files"), dict):
+            _列asar文件(v, 路, 出)
+        else:
+            整合 = v.get("integrity")
+            哈希 = ""
+            if isinstance(整合, dict):
+                哈希 = str(整合.get("hash") or "")
+            elif isinstance(整合, str):
+                哈希 = 整合
+            出[路] = {"字节": v.get("size"), "解包": bool(v.get("unpacked")), "完整性": 哈希}
+    return 出
+
+
+def _读asar清单(路径, 上限):
+    """1.3 新增：解析 asar 头得文件表 {相对路径: {字节,解包,完整性}}。返回 (表 或 None, 头偏移, 说明)。"""
+    头, 位, 说明 = _定位asar头(路径, 上限)
+    if 头 is None:
+        return None, 位, 说明
+    try:
+        出 = _列asar文件(头, "", {})
+    except (AttributeError, TypeError, ValueError) as e:
+        return None, 位, "asar 头结构异常（%s）" % e
+    return 出, 位, ""
+
+
+def _解析PE(路径, 字节):
+    """纯标准库解析 PE 头与安全目录（WIN_CERTIFICATE 链）。只读结构，不校验证书链。"""
+    出 = {"是PE": False, "PE头偏移": 0, "机器码": "", "可选头魔数": "",
+          "有安全目录": False, "证书表偏移": 0, "证书表字节": 0,
+          "证书条目数": 0, "证书条目": [], "证书异常": ""}
+    if 字节 < 64:
+        return 出
+    try:
+        with open(路径, "rb") as f:
+            头 = f.read(64)
+            if len(头) < 64 or 头[:2] != b"MZ":
+                return 出
+            偏移 = struct.unpack_from("<I", 头, 0x3C)[0]
+            if 偏移 < 64 or 偏移 + 24 + 2 > 字节:
+                return 出
+            f.seek(偏移)
+            段 = f.read(24)
+            if len(段) < 24 or 段[:4] != b"PE\0\0":
+                return 出
+            机器码 = struct.unpack_from("<H", 段, 4)[0]
+            可选头偏移 = 偏移 + 24
+            f.seek(可选头偏移)
+            魔数段 = f.read(2)
+            if len(魔数段) < 2:
+                return 出
+            魔数 = struct.unpack_from("<H", 魔数段, 0)[0]
+            if 魔数 == 0x10B:
+                名称, 目录偏移 = "PE32", 可选头偏移 + 96
+            elif 魔数 == 0x20B:
+                名称, 目录偏移 = "PE32+", 可选头偏移 + 112
+            else:
+                return 出
+            出.update({"是PE": True, "PE头偏移": 偏移,
+                       "机器码": "0x%04x" % 机器码, "可选头魔数": 名称})
+            if 目录偏移 + 5 * 8 > 字节:
+                return 出
+            f.seek(目录偏移 + 4 * 8)
+            项 = f.read(8)
+            if len(项) < 8:
+                return 出
+            证书偏移, 证书字节 = struct.unpack_from("<II", 项, 0)
+            if 证书偏移 == 0 or 证书字节 == 0:
+                return 出
+            出.update({"有安全目录": True, "证书表偏移": 证书偏移, "证书表字节": 证书字节})
+            if 证书偏移 + 证书字节 > 字节:
+                出["证书异常"] = "证书表越界（偏移+长度超出文件）"
+                return 出
+            位置 = 证书偏移
+            止 = 证书偏移 + 证书字节
+            条目 = []
+            while 位置 + 8 <= 止 and len(条目) < 64:
+                f.seek(位置)
+                头8 = f.read(8)
+                if len(头8) < 8:
+                    break
+                长, 修订, 类型 = struct.unpack_from("<IHH", 头8, 0)
+                if 长 < 8:
+                    出["证书异常"] = "证书条目长度非法（%d）" % 长
+                    break
+                条目.append({"偏移": 位置, "长度": 长,
+                             "修订版本": "0x%04x" % 修订, "类型": "0x%04x" % 类型})
+                位置 += (长 + 7) // 8 * 8
+            出["证书条目"] = 条目
+            出["证书条目数"] = len(条目)
+    except (OSError, struct.error) as e:
+        出["证书异常"] = "解析中断（%s）" % e
+    return 出
+
+
+def _扫asar(路径, 上限):
+    已读 = 0
+    try:
+        with open(路径, "rb") as f:
+            while 已读 < 上限:
+                块 = f.read(min(1 << 20, 上限 - 已读))
+                if not 块:
+                    break
+                位 = 块.find(_asar标记)
+                if 位 >= 0:
+                    return {"扫描字节": 已读 + 位 + len(_asar标记), "命中": True,
+                            "首次偏移": 已读 + 位}
+                已读 += len(块)
+    except OSError as e:
+        return {"扫描字节": 已读, "命中": False, "首次偏移": None, "异常": str(e)}
+    return {"扫描字节": 已读, "命中": False, "首次偏移": None}
+
+
+def 应用_重打包比对(参数):
+    """1.2 新增：暴露重打包后签名失效——给出 PE 安全目录结构 + 与基线摘要的字节差异判定。
+    边界：只解析结构，不校验证书链与时间戳，不构成签名有效性结论。"""
+    路径 = 参数.get("路径")
+    if not 路径:
+        return err("B004", "参数校验失败：缺少 路径")
+    路径, 错误 = _查可写(路径)
+    if 错误:
+        return 错误
+    if not os.path.isfile(路径):
+        return err("B004", "参数校验失败：文件不存在（%s）" % 路径)
+    基线摘要 = 参数.get("基线摘要")
+    if 基线摘要 is not None:
+        基线摘要 = str(基线摘要).strip().upper()
+        if not re.fullmatch(r"[0-9A-F]{64}", 基线摘要):
+            return err("B004", "参数校验失败：基线摘要 必须是 64 位十六进制")
+    扫描上限 = 参数.get("扫描上限字节")
+    if 扫描上限 is None:
+        扫描上限 = _扫描上限缺省
+    try:
+        扫描上限 = max(0, min(512 * 1024 * 1024, int(扫描上限)))
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：扫描上限字节 必须是整数")
+    字节 = os.path.getsize(路径)
+    摘要 = _摘要(路径)
+    结果 = {"文件": 路径, "字节": 字节, "摘要": 摘要}
+    结果.update(_解析PE(路径, 字节))
+    结果["asar线索"] = _扫asar(路径, 扫描上限)
+    当前asar, 当前位, 当前说明 = _读asar清单(路径, 扫描上限)
+    结果["asar"] = {"已解析": 当前asar is not None,
+                    "头偏移": 当前位 if 当前位 is not None else -1,
+                    "文件数": len(当前asar) if 当前asar else 0,
+                    "说明": 当前说明 or "已解析 asar 头 files 树"}
+    差异上限 = 参数.get("差异上限")
+    if 差异上限 is None:
+        差异上限 = 50
+    try:
+        差异上限 = max(1, min(500, int(差异上限)))
+    except (TypeError, ValueError):
+        return err("B004", "参数校验失败：差异上限 必须是整数")
+    基线asar = 参数.get("基线asar")
+    if 基线asar is not None:
+        基线asar = str(基线asar).strip()
+        if not 基线asar:
+            return err("B004", "参数校验失败：基线asar 不能为空串")
+        基线asar, 错误2 = _查可写(基线asar)
+        if 错误2:
+            return 错误2
+        if not os.path.isfile(基线asar):
+            return err("B004", "参数校验失败：基线asar 文件不存在（%s）" % 基线asar)
+        基线表, 基线位, 基线说明 = _读asar清单(基线asar, 扫描上限)
+        if 基线表 is None:
+            结果["asar差异"] = {"可判定": False, "基线asar": 基线asar,
+                                "原因": "基线 asar 头无法解析：%s" % 基线说明}
+        elif 当前asar is None:
+            结果["asar差异"] = {"可判定": False, "基线asar": 基线asar,
+                                "原因": "当前文件 asar 头无法解析：%s" % 当前说明}
+        else:
+            新增 = sorted(set(当前asar) - set(基线表))
+            缺失 = sorted(set(基线表) - set(当前asar))
+            变化 = []
+            for 路 in sorted(set(当前asar) & set(基线表)):
+                甲, 乙 = 当前asar[路], 基线表[路]
+                异 = (甲["字节"] != 乙["字节"]) or (甲["完整性"] != 乙["完整性"]) or (甲["解包"] != 乙["解包"])
+                if 异:
+                    变化.append({"路径": 路, "基线字节": 乙["字节"], "当前字节": 甲["字节"],
+                                 "基线完整性": 乙["完整性"][:16], "当前完整性": 甲["完整性"][:16],
+                                 "解包变化": 甲["解包"] != 乙["解包"]})
+            结果["asar差异"] = {"可判定": True, "基线asar": 基线asar,
+                                "基线文件数": len(基线表), "当前文件数": len(当前asar),
+                                "新增": 新增[:差异上限], "缺失": 缺失[:差异上限], "变化": 变化[:差异上限],
+                                "新增数": len(新增), "缺失数": len(缺失), "变化数": len(变化),
+                                "相同数": len(set(当前asar) & set(基线表)) - len(变化),
+                                "截断": len(新增) > 差异上限 or len(缺失) > 差异上限 or len(变化) > 差异上限,
+                                "说明": "按 asar 头 files 树比对路径、字节、完整性哈希与解包标记，不读数据区内容，不构成完整性结论"}
+    一致 = (基线摘要 == 摘要) if 基线摘要 else None
+    结果["基线比对"] = {"提供": bool(基线摘要), "基线摘要": 基线摘要 or "", "一致": 一致}
+    if not 结果["是PE"]:
+        结论 = "非PE"
+    elif 基线摘要 and not 一致:
+        结论 = "重打包已改变字节（%s）" % ("原签名失效" if 结果["有安全目录"] else "原未签名")
+    elif 结果["有安全目录"]:
+        结论 = "签名目录在（仅结构，未校验证书链）"
+    else:
+        结论 = "未签名"
+    结果["结论"] = 结论
+    结果["证书说明"] = ("只解析 PE 安全目录结构（WIN_CERTIFICATE 链），未校验证书链与时间戳，"
+                        "不构成签名有效性结论")
+    return ok(结果)
+
+
+# ---------------- 1.8 C3：规则表只读自检（对外暴露 _规则表状态） ----------------
+def 安全_规则表自检(参数):
+    """只读暴露规则表加载态，不重载、不写盘、不改任何全局。参数一律忽略。
+    结果字段：来源、条数、内建条数、与内建一致、缺建议条数、路径、文件字节、指纹、原因、建议齐全。"""
+    del 参数
+    表 = list(_漏洞规则)
+    逐 = {r[0]: r for r in 表}
+    内建逐 = {r[0]: r for r in _漏洞规则内建}
+    同名 = set(逐) == set(内建逐)
+    一致 = 同名 and all(
+        逐[k][1] == 内建逐[k][1] and 逐[k][2] == 内建逐[k][2] and tuple(逐[k][3:]) == tuple(内建逐[k][3:])
+        for k in 内建逐
+    )
+    缺 = _规则表状态.get("缺建议条数", 0)
+    return ok({"来源": _规则表状态.get("来源"), "条数": len(表),
+               "内建条数": len(_漏洞规则内建), "与内建一致": bool(一致),
+               "缺建议条数": 缺, "路径": _规则表状态.get("路径", _规则表路径),
+               "文件字节": _规则表状态.get("文件字节", 0),
+               "指纹": _规则表状态.get("指纹", ""),
+               "原因": _规则表状态.get("原因", ""),
+               "建议齐全": 缺 == 0})
+
+
+# ================= 六、扩展自述 =================
+def 扩展_版本(参数):
+    return ok({"口径": 口径, "实现": "python", "协议": 协议版本,
+               "Python": sys.version.split()[0], "第三方依赖": 0,
+               "方法": sorted({"%s.%s" % (m, f) for (m, f) in 方法表}),
+               "主桥改动": "无（并列扩展件）"})
+
+
+方法表 = {
+    ("安全", "口令评估"): 安全_口令评估,
+    ("安全", "口令散列"): 安全_口令散列,
+    ("安全", "口令核验"): 安全_口令核验,
+    ("安全", "日志审计"): 安全_日志审计,
+    ("安全", "配置基线"): 安全_配置基线,
+    ("安全", "依赖核查"): 安全_依赖核查,
+    ("安全", "依赖核查_清单"): 安全_依赖核查_清单,
+    ("安全", "规则表自检"): 安全_规则表自检,
+    ("页面", "导出交互"): 页面_导出交互,
+    ("办公", "报表汇总"): 办公_报表汇总,
+    ("应用", "清单生成"): 应用_清单生成,
+    ("应用", "打包核查"): 应用_打包核查,
+    ("应用", "运行自检"): 应用_运行自检,
+    ("应用", "重打包比对"): 应用_重打包比对,
+    ("扩展", "版本"): 扩展_版本,
+}
+
+
+def 处理(请求):
+    if not isinstance(请求, dict):
+        return err("B002", "报文非法：请求必须是 JSON 对象")
+    if str(请求.get("版本") or "") != 协议版本:
+        return err("B002", "报文非法：版本必须是 %s" % 协议版本)
+    模块 = str(请求.get("模块") or "")
+    方法 = str(请求.get("方法") or "")
+    参数 = 请求.get("参数")
+    if 参数 is None:
+        参数 = {}
+    if not isinstance(参数, dict):
+        return err("B004", "参数校验失败：参数必须是 JSON 对象")
+    fn = 方法表.get((模块, 方法))
+    if fn is None:
+        return err("B001", "后端不存在：%s.%s" % (模块, 方法))
+    try:
+        return fn(参数)
+    except Exception as ex:  # noqa: BLE001
+        sys.stderr.write(traceback.format_exc())
+        return err("B005", "写盘失败：后端异常（%s）" % ex)
+
+
+# ---------------- 1.6 C1：高危版本规则表外置化 ----------------
+# 口径：_漏洞规则内建 为唯一权威兜底；数据件缺失、超限、非合法 JSON、结构非法（含任何单条不完整、
+# 正则不可编译、包名重复）一律整体回落内置副本，不做部分采纳。本段仅新增模块级常量与加载器，
+# 不改动任何既有方法体、方法签名、结果字段与错误码。
+_规则表路径 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "数据", "漏洞规则.json")
+
+
+def _校验规则表(原):
+    """校验数据件结构并转成 [(名, 版本正则, 风险, 建议版本, 建议动作)]。
+    硬性结构（名 / 版本正则 / 风险 / 正则可编译 / 包名唯一）任一不合法即返回 None；
+    建议字段可缺省：缺省或空白按空串退化并被采纳，同时计入 缺建议数，不触发整表回落。
+    返回 (表, 缺建议数)。"""
+    if not isinstance(原, dict):
+        return None
+    项集 = 原.get("规则")
+    if not isinstance(项集, list) or not 项集:
+        return None
+    出 = []
+    见过 = set()
+    for 项 in 项集:
+        if not isinstance(项, dict):
+            return None
+        名 = str(项.get("名") or "").strip().lower()
+        正则 = str(项.get("版本正则") or "").strip()
+        风险 = str(项.get("风险") or "").strip()
+        建版 = 项.get("建议版本", "")
+        建作 = 项.get("建议动作", "")
+        if not isinstance(建版, str) or not isinstance(建作, str):
+            return None
+        if not 名 or not 正则 or not 风险 or 名 in 见过:
+            return None
+        try:
+            re.compile(正则)
+        except re.error:
+            return None
+        见过.add(名)
+        出.append((名, 正则, 风险, 建版.strip(), 建作.strip()))
+    return 出, sum(1 for r in 出 if not r[3] or not r[4])
+
+
+def _加载规则表(路径=None):
+    """读外置规则表，返回 (规则列表, 状态字典)。任何异常回落内置副本，本函数不抛错。"""
+    目标 = _规则表路径 if 路径 is None else 路径
+    条数 = len(_漏洞规则内建)
+    try:
+        with io.open(目标, "rb") as 句柄:
+            原始 = 句柄.read(_读盘上限 + 1)
+    except Exception as 错:
+        return list(_漏洞规则内建), {"来源": "内置", "条数": 条数,
+                                  "原因": "数据件不可读（%s）" % type(错).__name__,
+                                  "路径": 目标, "文件字节": 0, "指纹": "",
+                                  "缺建议条数": 0}
+    字节数 = len(原始)
+    if 字节数 > _读盘上限:
+        return list(_漏洞规则内建), {"来源": "内置", "条数": 条数,
+                                  "原因": "数据件超限（已读 %d 字节，上限 %d 字节，"
+                                        "应读 ≥ %d 字节）" % (字节数, _读盘上限, _读盘上限 + 1),
+                                  "路径": 目标, "文件字节": 字节数, "指纹": "",
+                                  "缺建议条数": 0}
+    try:
+        文本 = 原始.decode("utf-8-sig")
+    except Exception:
+        return list(_漏洞规则内建), {"来源": "内置", "条数": 条数,
+                                  "原因": "数据件非 UTF-8 编码",
+                                  "路径": 目标, "文件字节": 字节数,
+                                  "指纹": hashlib.sha256(原始).hexdigest()[:16],
+                                  "缺建议条数": 0}
+    try:
+        原 = json.loads(文本)
+    except Exception:
+        return list(_漏洞规则内建), {"来源": "内置", "条数": 条数,
+                                  "原因": "数据件非合法 JSON",
+                                  "路径": 目标, "文件字节": 字节数,
+                                  "指纹": hashlib.sha256(原始).hexdigest()[:16],
+                                  "缺建议条数": 0}
+    校验 = _校验规则表(原)
+    if 校验 is None:
+        return list(_漏洞规则内建), {"来源": "内置", "条数": 条数,
+                                  "原因": "数据件结构非法", "路径": 目标,
+                                  "文件字节": 字节数,
+                                  "指纹": hashlib.sha256(原始).hexdigest()[:16],
+                                  "缺建议条数": 0}
+    表, 缺建议 = 校验
+    return 表, {"来源": "数据件", "条数": len(表), "原因": "", "路径": 目标,
+               "文件字节": 字节数,
+               "指纹": hashlib.sha256(原始).hexdigest()[:16],
+               "缺建议条数": 缺建议}
+
+
+_漏洞规则, _规则表状态 = _加载规则表()
+
+
+def main():
+    inp = sys.stdin.buffer
+    out = sys.stdout.buffer
+    for raw in inp:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            请求 = json.loads(line.decode("utf-8-sig"))
+        except ValueError as ex:
+            响应 = err("B002", "报文非法：%s" % ex)
+        else:
+            响应 = 处理(请求)
+        out.write((json.dumps(响应, ensure_ascii=False) + "\n").encode("utf-8"))
+        out.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

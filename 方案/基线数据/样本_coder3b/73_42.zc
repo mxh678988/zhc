@@ -1,0 +1,6 @@
+# 睡眠 1 秒后打印“完成”
+外部 函数 GetTickCount64() 返回 整数
+定义 开始时间 为 整数 GetTickCount64()
+当 GetTickCount64() - 开始时间 < 1000 则
+    结束
+输出 "完成"

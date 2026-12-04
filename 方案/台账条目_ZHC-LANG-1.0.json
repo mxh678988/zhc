@@ -1,0 +1,41 @@
+{
+  "版本": "ZHC-LANG-1.0",
+  "冻结时刻": "2026-11-06 22:12:27",
+  "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\冻结档案.json",
+  "SHA256": "46f2e461bf9865eeeb298dacd4eea45549eb3b73749f86274015a895d94b896d",
+  "行数": 1286,
+  "案卷": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\冻结档案.json",
+  "配套件": {
+    "契约_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\契约_1.0.md",
+      "SHA256": "b9280d1a00c96df9cdde9e57fb2b92759d904de6b50f2e78ee7511b41b9c2ddc"
+    },
+    "错误码表_E_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\错误码表_E_1.0.md",
+      "SHA256": "483ff10e8be1154bd9bc989d70c6b391d589181d9dce49fc463b076591ae1a36"
+    },
+    "实测报告_词法缺陷与通过率_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\实测报告_词法缺陷与通过率_1.0.md",
+      "SHA256": "45cece67650dde964bcdb6aed68f6038ec42a5ad2811a8f0bc7d975a8c96597e"
+    },
+    "zhc_基线_1.6.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.0\\zhc_基线_1.6.py",
+      "SHA256": "23fa91acda4aeeaffd30e90c2e5cd7d42ed164ccf0703fc8e0d0d1c6e08de7cc"
+    }
+  },
+  "验收": {
+    "手写示例_emit_c": {
+      "项数": 12,
+      "败": 0
+    },
+    "负例逐码位实测": {
+      "项数": 32,
+      "败": 0
+    },
+    "全量zc_A_B": {
+      "用例数": 135,
+      "判定不一致": 0
+    }
+  },
+  "状态": "已冻结"
+}

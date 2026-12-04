@@ -1,0 +1,169 @@
+{
+  "冻结项": "ZHC-LSP-1.0",
+  "冻结对象": "LSP 协议面（Diagnostic 字段集与 data 透传 / 补全项结构 / 悬停返回结构 / 文档符号 kind）；扩展本体 .vsix 不冻结，仅登记发布包指纹",
+  "冻结时刻": "2026-11-09 10:50:21",
+  "契约版本": "0.2.2",
+  "只增不改": true,
+  "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0",
+  "契约件": {
+    "zhc_lsp_0.2.2.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\zhc_lsp_0.2.2.py",
+      "SHA256": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af",
+      "字节": 16912,
+      "行数": 464,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\编辑器\\zhc-lsp\\zhc_lsp.py"
+    },
+    "zhc_lsp_0.2.2_包内副本.py": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\zhc_lsp_0.2.2_包内副本.py",
+      "SHA256": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af",
+      "字节": 16912,
+      "行数": 464,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\编辑器\\zhc-vscode\\zhc-lsp\\zhc_lsp.py"
+    },
+    "zhc-chinese-language-0.2.2.vsix": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\zhc-chinese-language-0.2.2.vsix",
+      "SHA256": "d8a4d4e46e90261d4ce5cc8f612bfbe1a667e76b87b4790d1f11e72a3a8a5954",
+      "字节": 482110,
+      "行数": null,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\编辑器\\zhc-vscode\\zhc-chinese-language-0.2.2.vsix"
+    },
+    "门禁_第3级_LSP一致_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_第3级_LSP一致_1.0.md",
+      "SHA256": "ef134d5edc20ed8db28283d318f6f53d7be3995c39c3ac9cdd2a3a1a15a84ac1",
+      "字节": 8921,
+      "行数": 133,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁_第3级_LSP一致_1.0.md"
+    },
+    "门禁_第3级_协议面_1.0.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_第3级_协议面_1.0.md",
+      "SHA256": "365ff021c5eeb5bad8eaffe8f2abf2e94ba3fbc9298bd912dd410f4778ebef0e",
+      "字节": 5106,
+      "行数": 64,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁_第3级_协议面_1.0.md"
+    },
+    "门禁_第3级_GUI点验卡_0.2.2.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_第3级_GUI点验卡_0.2.2.md",
+      "SHA256": "456b02c08b1c2c398267f13ddf29d3a9f8f190ed94299b3567514347c87263ca",
+      "字节": 11673,
+      "行数": 170,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁_第3级_GUI点验卡_0.2.2.md"
+    },
+    "门禁_L3_LSP一致_1.0.json": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_L3_LSP一致_1.0.json",
+      "SHA256": "22e242421663d730b19bd4a8fc00a7e525908c8e5c99e77f764e9dadcc531703",
+      "字节": 1948,
+      "行数": 97,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁数据\\门禁_L3_LSP一致_1.0.json"
+    },
+    "门禁_L3_协议面_1.0.json": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_L3_协议面_1.0.json",
+      "SHA256": "7a485dc84e538f13c05147a4e924d5b6ca5da1f88d4b34959d6bf1975553e068",
+      "字节": 2327,
+      "行数": 121,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁数据\\门禁_L3_协议面_1.0.json"
+    },
+    "门禁_L3_写改跑闭环_1.0.json": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\门禁_L3_写改跑闭环_1.0.json",
+      "SHA256": "354e66da5a618e76710666a2a161afde8594f221632c834af0d76d84c5701c50",
+      "字节": 1087,
+      "行数": 44,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\门禁数据\\门禁_L3_写改跑闭环_1.0.json"
+    },
+    "第3级_LSP-1.0_冻结公告.md": {
+      "快照": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\第3级_LSP-1.0_冻结公告.md",
+      "SHA256": "3dcb513aa5fb45aa22988433d5561bfe467dea815ab4553cda5461a763a8a017",
+      "字节": 5753,
+      "行数": 74,
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\第3级_LSP-1.0_冻结公告.md"
+    }
+  },
+  "基线指纹": {
+    "zhc_lsp.py": {
+      "SHA256": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af",
+      "字节": 16912,
+      "行数": 464,
+      "说明": "协议面契约由该文件反射；文件变动须重跑第 1 条 / 第 1 条b / 第 2 条门禁，差异即违约点"
+    },
+    "双副本一致性": {
+      "编辑器\\zhc-lsp\\zhc_lsp.py": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af",
+      "编辑器\\zhc-vscode\\zhc-lsp\\zhc_lsp.py": "fb9bee7c9ec2c67c4a57b3413777e63bd2f9629f87f999ad0db372b0149561af",
+      "一致": true,
+      "说明": "两副本逐字节一致；C06 曾因忘打发布包 FAIL，已处置"
+    },
+    "发布包": {
+      "zhc-chinese-language-0.2.2.vsix": {
+        "SHA256": "d8a4d4e46e90261d4ce5cc8f612bfbe1a667e76b87b4790d1f11e72a3a8a5954",
+        "字节": 482110,
+        "条目数": 324,
+        "说明": "包内 zhc_lsp.py SHA 与源一致；serverInfo.version = 0.2.2"
+      }
+    }
+  },
+  "验收": {
+    "第1条_诊断逐条一致": {
+      "口径": "L3-LSP-1.1",
+      "一致": 1294,
+      "不符": 0,
+      "共": 1294,
+      "判定": "PASS",
+      "判定器": "A 通道 zhc.py --诊断；B 通道 zhc_lsp.py stdio publishDiagnostics；七维全等"
+    },
+    "第1条b_协议面结构": {
+      "口径": "L3-PROTO-1.0",
+      "样本": 1294,
+      "违规": 0,
+      "判定": "PASS",
+      "耗时秒": 14.5
+    },
+    "第2条_GUI零命令行点验": {
+      "判定": "PASS",
+      "点验卡": "方案\\门禁_第3级_GUI点验卡_0.2.2.md",
+      "五步": "①装 0.2.2 ②打开 .zc 状态栏 ZHC ③第 4 行红标 + E201「第 5 行附近」 ④补「结束」红标消失 + 问题清空 ⑤GUI 执行 zhc.run 输出 [编译成功] 与 6",
+      "点验时刻": "2026-11-09 10:36—10:42"
+    },
+    "不可比与裁切": {
+      "列不可比": 8,
+      "range裁切": 1,
+      "说明": "列不可比源于命令行整行定位（规则内合法）；E201 EOF 锚点被协议强制夹到行内，原值由 data 保留"
+    },
+    "协议面指纹": {
+      "补全项总数": 133745,
+      "补全label去重": 424,
+      "补全label集SHA256": "ead7c00072f281b63b2752f718f6d21d93716f658e353a57320ca689f40a7d03",
+      "悬停探测": 3882,
+      "悬停命中": 1206,
+      "悬停上限": 3,
+      "符号总数": 4597,
+      "诊断条数": 721
+    }
+  },
+  "门禁判定": {
+    "第3级第1条_诊断逐条一致": "达标（1294/0/1294）",
+    "第3级第1条b_协议面结构": "达标（1294 样本零违规）",
+    "第3级第2条_GUI零命令行": "达标（五步全过）"
+  },
+  "已知局限": [
+    "语义类错误列号落在语句起始（语句锚）而非具体记号",
+    "无码位错误分支（原码为空不写 code）与内部异常分支未在 721 条样本中实证，仅由判据保证",
+    "悬停只取每条文档前 3 个去重词（本轮上限 3），非全词遍历；与上轮上限 5 的命中率 0.4238 不可直接比较",
+    "扩展本体 .vsix 不在冻结范围，发布包仅作指纹登记"
+  ],
+  "遗留缺陷登记": {
+    "D1": "resolveCompiler() 只判存在不判文件/目录，startLsp() 对返回值无条件 path.dirname()；配置填目录时静默退化，报 [Warn] 未找到 zhc.py。已由配置面绕开（compilerPath 指向 zhc.py 文件），修复排 0.2.3",
+    "D2": "zhc.run 键位 Ctrl+Alt+R 在本机不触发（焦点在编辑器正文时通道无新增日志）；命令本体正常，GUI 点验经命令面板入口完成。修复排 0.2.3（去 when 或换键位，并排查 AltGr）"
+  },
+  "回退口径": "正常不回退；仅当门禁复跑出现失败（第 1 条不符非 0、第 1 条b 违规非 0、GUI 五步任一步不可复现）方触发回退并重冻",
+  "状态": "已冻结",
+  "冻结公告": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LSP-1.0\\第3级_LSP-1.0_冻结公告.md",
+  "架构自检_冻结后": {
+    "合计": 9,
+    "PASS": 9,
+    "WARN": 0,
+    "FAIL": 0,
+    "总体": "通过",
+    "C08": "在册 5 条，ZHC-LSP-1.0 快照+契约主件+配套件逐件相符",
+    "C02": "档案 5 份、核对 22 件、不符 0",
+    "C06": "LSP 双副本一致",
+    "工具改动": "架构自检.py 必备条目增列 ZHC-LSP-1.0（备份 架构自检.py.bak_20261109_1055）"
+  }
+}

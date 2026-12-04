@@ -1,0 +1,82 @@
+We need answer user's request: generate ZHC pure Chinese programming language code only, no explanation, no markdown. Need solve: determine if year 2024 is leap year, print "闰年" else "平年". Need strictly follow language rules.
+
+Need output code only. Need ensure syntax.
+
+Leap year rule: divisible by 400 or divisible by 4 and not divisible by 100. For 2024: 2024 % 400 == 0? 2024 % 400 = 24, no. 2024 % 4 == 0 and 2024 % 100 != 0 => true. So print 闰年.
+
+Need code in ZHC. Variables: define 年份 为 整数 2024. Need condition. Could use if:
+如果 年份 % 400 == 0 或 (年份 % 4 == 0 且 年份 % 100 != 0) 则
+    输出 "闰年"
+否则
+    输出 "平年"
+结束
+
+Need check syntax: 如果 condition 则 ... 否则 ... 结束. Parentheses allowed? likely yes. Need no English keywords. Need variable names not keywords. 年份 ok. Output expression. Text literal double quotes. No arrays.
+
+Potential issue: operator precedence? Use parentheses. Need maybe define 是否闰年 为 逻辑 ...? Could just condition. But maybe need no direct output of boolean? We can do:
+定义 年份 为 整数 2024
+定义 是否闰年 为 逻辑 (年份 % 400 == 0 或 (年份 % 4 == 0 且 年份 % 100 != 0))
+如果 是否闰年 则
+    输出 "闰年"
+否则
+    输出 "平年"
+结束
+
+This is clear. Need ensure variable name 是否闰年 not keyword. Good.
+
+Need maybe no spaces inside variable names. Good.
+
+Need only code. Could include comment? Not necessary. If include # comment ok. But only code.
+
+Need ensure no markdown fences. final only code lines.
+
+Double-check ZHC rules:
+- 变量定义：定义 变量名 为 类型 表达式. So 定义 年份 为 整数 2024 ok.
+- 赋值: 设 ... not needed.
+- 输出: 输出 表达式, ... ok.
+- 条件: 如果 条件 则 ... 否则 ... 结束. Need line: 如果 是否闰年 则. ok.
+- 布尔: 真/假, 且 或 非. ok.
+- comparison: == !=. ok.
+- No C syntax. ok.
+
+Could there be requirement that condition must be expression? yes.
+
+Potential issue: 或 and 且 with parentheses. Should be fine. If no parentheses maybe:
+如果 年份 % 400 == 0 或 年份 % 4 == 0 且 年份 % 100 != 0 则
+But precedence unclear. Use parentheses.
+
+Need maybe 逻辑 type variable can be initialized with expression. ok.
+
+Could output exactly:
+定义 年份 为 整数 2024
+定义 是否闰年 为 逻辑 (年份 % 400 == 0 或 (年份 % 4 == 0 且 年份 % 100 != 0))
+如果 是否闰年 则
+    输出 "闰年"
+否则
+    输出 "平年"
+结束
+
+Need no trailing explanation.
+
+Check hard rules: variable names cannot be exactly keywords/types/builtins. 年份 ok. 是否闰年 ok. No spaces inside. Good.
+
+Need maybe 结束 closes if. Good.
+
+One nuance: "如果" and "否则如果"句式必须以「则」收尾才换行; "当" loop same. We have 如果 ... 则 line. ok.
+
+No else keyword. ok.
+
+Need maybe 输出 "闰年" no comma. ok.
+
+Could there be issue with 逻辑 variable name includes 逻辑? It's not exactly 逻辑, ok.
+
+Need final.
+</think>
+
+定义 年份 为 整数 2024
+定义 是否闰年 为 逻辑 (年份 % 400 == 0 或 (年份 % 4 == 0 且 年份 % 100 != 0))
+如果 是否闰年 则
+    输出 "闰年"
+否则
+    输出 "平年"
+结束

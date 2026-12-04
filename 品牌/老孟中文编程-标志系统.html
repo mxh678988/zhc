@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>老孟 · 中文编程 标志系统</title>
+<style>
+  :root{
+    --ink:#15181D; --paper:#F5F2EA; --red:#C2472D; --gray:#5C6066; --hair:rgba(21,24,29,.14);
+    --sans:"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
+       font-size:16px;line-height:1.85;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 44px}
+  header.hero{padding:88px 0 56px;border-bottom:1px solid var(--hair)}
+  .eyebrow{font-size:12px;letter-spacing:.34em;color:var(--gray);text-transform:uppercase}
+  h1{font-size:clamp(38px,6vw,66px);line-height:1.12;font-weight:750;letter-spacing:-.02em;margin:26px 0 0}
+  h1 em{font-style:normal;color:var(--red)}
+  .lede{margin:22px 0 0;max-width:640px;color:var(--gray);font-size:16px}
+  .meta{display:flex;gap:34px;flex-wrap:wrap;margin-top:40px;font-size:13px;color:var(--gray)}
+  .meta b{display:block;font-weight:500;color:var(--ink);font-size:14px;letter-spacing:.02em}
+  section{padding:64px 0;border-bottom:1px solid var(--hair)}
+  .shead{display:flex;align-items:baseline;gap:18px;margin-bottom:34px}
+  .num{font-size:12px;letter-spacing:.22em;color:var(--red);font-weight:600}
+  h2{font-size:clamp(24px,3vw,32px);font-weight:700;letter-spacing:-.01em;margin:0;line-height:1.3}
+  .sub{color:var(--gray);font-size:14px;margin:8px 0 0}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .card{background:#FBFAF6;border:1px solid var(--hair);border-radius:22px;padding:34px 32px 30px}
+  .card .art{height:190px;display:flex;align-items:center;justify-content:center}
+  .card .art svg{width:170px;height:170px;display:block}
+  .card h3{margin:22px 0 4px;font-size:19px;font-weight:700}
+  .card p{margin:0;color:var(--gray);font-size:14px}
+  .tag{display:inline-block;margin-top:16px;font-size:11px;letter-spacing:.16em;color:var(--gray);
+       border:1px solid var(--hair);border-radius:999px;padding:5px 12px}
+  .cols{display:grid;grid-template-columns:1.05fr .95fr;gap:54px;align-items:start}
+  .prose p{margin:0 0 18px}
+  .prose p:last-child{margin-bottom:0}
+  .prose strong{font-weight:700}
+  .fig{width:100%;height:auto;display:block}
+  .caption{font-size:12.5px;color:var(--gray);margin-top:12px}
+  .lockups{display:grid;gap:20px}
+  .lock{border:1px solid var(--hair);border-radius:18px;background:#FBFAF6;padding:22px 26px}
+  .lock svg{width:100%;height:auto;display:block}
+  .lock .name{font-size:12px;color:var(--gray);letter-spacing:.12em;margin-bottom:10px}
+  .swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .sw{border:1px solid var(--hair);border-radius:18px;overflow:hidden;background:#FBFAF6}
+  .sw .chip{height:120px}
+  .sw .info{padding:16px 18px}
+  .sw .info b{display:block;font-size:15px;font-weight:700}
+  .sw .info span{font-size:12.5px;color:var(--gray);letter-spacing:.06em}
+  .sizes{display:flex;align-items:flex-end;gap:30px;flex-wrap:wrap;padding:28px 26px;
+         border:1px solid var(--hair);border-radius:18px;background:#FBFAF6}
+  .sz{text-align:center;font-size:11.5px;color:var(--gray);letter-spacing:.1em}
+  .sz svg{display:block;margin:0 auto 10px}
+  .sz>span>svg{width:100%;height:100%;display:block}
+  @media (max-width:600px){.fig text{display:none}}
+  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .app{border:1px solid var(--hair);border-radius:18px;background:#FBFAF6;padding:22px;font-size:12px;color:var(--gray)}
+  .app .stage{height:132px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .avatar{width:104px;height:104px;border-radius:50%;overflow:hidden}
+  .avatar svg,.tabicon svg,.darklogo svg{display:block;width:100%;height:100%}
+  .tab{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--hair);
+       border-radius:10px 10px 0 0;padding:8px 14px 8px 10px;font-size:12.5px;color:var(--ink)}
+  .tabicon{width:18px;height:18px}
+  .terminal{width:100%;background:var(--ink);border-radius:12px;padding:12px 16px;
+            font-family:Consolas,"Courier New",monospace;font-size:12px;color:#8E9298}
+  .terminal .bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .darklogo{width:22px;height:22px}
+  .terminal .line{color:#E9E5DA}
+  .terminal .line i{color:var(--red);font-style:normal}
+  .rules{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .rule{border:1px solid var(--hair);border-radius:18px;background:#FBFAF6;padding:24px 26px}
+  .rule h4{margin:0 0 14px;font-size:15px;letter-spacing:.02em}
+  .rule h4 .mark{font-weight:700;margin-right:8px}
+  .ok .mark{color:#2F6B4F}
+  .no .mark{color:var(--red)}
+  .rule ul{margin:0;padding-left:20px;color:var(--gray);font-size:14px}
+  .rule li{margin:7px 0}
+  footer{padding:48px 0 72px;color:var(--gray);font-size:12.5px}
+  footer .fine{margin-top:10px;line-height:1.9}
+  @media (max-width:860px){
+    .wrap{padding:0 22px}
+    .cards,.cols,.swatches,.apps,.rules{grid-template-columns:1fr}
+    .cols{gap:34px}
+    .sizes{gap:22px}
+  }
+  @media print{
+    body{background:#fff}
+    section{page-break-inside:avoid}
+    header.hero{border:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Brand Mark System / v1.0</div>
+  <h1>老孟 <em>·</em> 中文编程<br>标志系统</h1>
+  <p class="lede">一套骨架，两个身份：用中文书写程序的人，和一个替他分担代码的智能体。标志只有一个字——「中」。</p>
+  <div class="meta">
+    <div><b>2026.11</b>版本</div>
+    <div><b>2 个主体</b>语言 / 智能体</div>
+    <div><b>矢量母版 + 位图</b>SVG / PNG</div>
+  </div>
+</header>
+
+<section>
+  <div class="shead"><span class="num">01</span>
+    <div><h2>两个标志</h2><p class="sub">同一家族，通过有没有朱点区分身份，不靠改字形。</p></div>
+  </div>
+  <div class="cards">
+    <div class="card">
+      <div class="art"><svg class="mark"  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></div>
+      <h3>老孟中文编程语言</h3>
+      <p>主标志。用于文档首页、官网、课程封面、社区与周边。</p>
+      <span class="tag">Language Mark</span>
+    </div>
+    <div class="card">
+      <div class="art"><svg class="mark"  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程智能体 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g><circle cx="840" cy="232" r="56" fill="#C2472D"/></svg></div>
+      <h3>老孟中文编程智能体</h3>
+      <p>子标志。仅在其代表智能体本体时使用，不与语言标志混用。</p>
+      <span class="tag">Agent Mark</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="shead"><span class="num">02</span>
+    <div><h2>设计想法</h2><p class="sub">汉字结构先给识别，编程物件再给含义。</p></div>
+  </div>
+  <div class="cols">
+    <div class="prose">
+      <p><strong>方框是字格，也是代码块。</strong>「中」的口，按几何字格处理：等宽描边、圆角内收。它同时读得成一个块级容器——中文的字，落在代码的方框里。</p>
+      <p><strong>竖笔就是插入光标。</strong>「中」的竖穿过整个字格，形状与文本编辑器里的插入点同构。中文笔画正好停在编程发生的位置上，不需要额外解释。</p>
+      <p><strong>朱点是「在场」。</strong>智能体版在字格右上角放一枚朱红圆点，表示有东西正在运行。骨架、配色、比例全部不动，只多这一点，家族关系一眼可辨，缩小到 24px 也不会糊。</p>
+      <p><strong>几何做骨，笔意做势。</strong>整体用圆角与非对称收笔的竖线控制气质：竖笔两端宽 84、中段 104，起收笔略斜，带一点书写的手感，但边界干净，能直接进矢量与印刷流程。</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 550 540" class="fig">
+  <defs>
+    <pattern id="grid" width="10.08" height="10.08" patternUnits="userSpaceOnUse">
+      <path d="M 10.08 0 L 0 0 0 10.08" fill="none" stroke="#15181D" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="430.08" height="430.08" fill="url(#grid)"/>
+  <rect x="0" y="0" width="430.08" height="430.08" rx="94.08" fill="none" stroke="#15181D" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="107.52" y="107.52" width="215.04" height="215.04" fill="none" stroke="#C2472D" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="6 6"/>
+  <line x1="215.04" y1="0" x2="215.04" y2="430.08" stroke="#C2472D" stroke-width="0.9" stroke-dasharray="4 6" stroke-opacity="0.6"/>
+  <line x1="0" y1="215.04" x2="430.08" y2="215.04" stroke="#C2472D" stroke-width="0.9" stroke-dasharray="4 6" stroke-opacity="0.6"/>
+  <g transform="scale(0.42)" color="#15181D">
+    <path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="#15181D"/>
+    <rect x="216" y="296" width="592" height="448" rx="72" fill="none" stroke="#15181D" stroke-width="92"/>
+    <circle cx="840" cy="232" r="56" fill="#C2472D"/>
+  </g>
+  <g font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-size="12" fill="#5C6066">
+    <text x="452.08" y="128.32">口 592 × 448</text>
+    <text x="452.08" y="219.04">竖 84 → 104</text>
+    <text x="452.08" y="101.44">朱点 ⌀112</text>
+    <text x="452.08" y="344.4">安全区 256</text>
+    <text x="452.08" y="421.68">字格 R224</text>
+  </g>
+  </svg>
+      <p class="caption">构成与安全空间。朱红虚线为最小留白边界，四边各留 256（字格的四分之一）。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="shead"><span class="num">03</span>
+    <div><h2>组合方式</h2><p class="sub">横式用于常规，竖式用于方寸，字标单独用于极窄空间。</p></div>
+  </div>
+  <div class="lockups">
+    <div class="lock"><div class="name">横式 · 主组合</div><svg class=""  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 560" role="img"><title>老孟中文编程语言 横向组合标志</title><g transform="translate(52,140.0) scale(0.2734375)"><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></g><text x="394" y="286" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="750" font-size="172" letter-spacing="-2" fill="#15181D">老孟</text><text x="397" y="372" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="350" font-size="52" letter-spacing="13" fill="#5C6066">中文编程语言</text></svg></div>
+    <div class="lock"><div class="name">横式 · 智能体</div><svg class=""  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 560" role="img"><title>老孟中文编程智能体 横向组合标志</title><g transform="translate(52,140.0) scale(0.2734375)"><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g><circle cx="840" cy="232" r="56" fill="#C2472D"/></g><text x="394" y="286" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="750" font-size="172" letter-spacing="-2" fill="#15181D">老孟</text><text x="397" y="372" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="350" font-size="52" letter-spacing="13" fill="#5C6066">中文编程智能体</text></svg></div>
+    <div class="lock"><div class="name">竖式 · 方寸场景（头像、封面、展板）</div>
+      <div style="display:flex;gap:40px;flex-wrap:wrap">
+        <div><svg class="" style="width:230px;height:auto" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 700"><g transform="translate(100,0) scale(0.352)"><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></g><text x="280" y="470" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="750" font-size="120" letter-spacing="-1" fill="#15181D">老孟</text><text x="280" y="556" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="300" font-size="38" letter-spacing="9" fill="#5C6066">中文编程语言</text></svg></div><div><svg class="" style="width:230px;height:auto" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 700"><g transform="translate(100,0) scale(0.352)"><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g><circle cx="840" cy="232" r="56" fill="#C2472D"/></g><text x="280" y="470" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="750" font-size="120" letter-spacing="-1" fill="#15181D">老孟</text><text x="280" y="556" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei, sans-serif" font-weight="300" font-size="38" letter-spacing="9" fill="#5C6066">中文编程智能体</text></svg></div>
+      </div>
+    </div>
+  </div>
+  <p class="caption">字标：Noto Sans SC，字重 750，字距收紧 2；副行字重 350、字距 13，与字格居中对齐。</p>
+</section>
+
+<section>
+  <div class="shead"><span class="num">04</span>
+    <div><h2>色彩</h2><p class="sub">只有三个颜色：墨、纸、朱。朱色是强调，不是背景。</p></div>
+  </div>
+  <div class="swatches">
+    <div class="sw"><div class="chip" style="background:#15181D"></div>
+      <div class="info"><b>墨 Ink</b><span>#15181D · 主色 / 字格底色</span></div></div>
+    <div class="sw"><div class="chip" style="background:#F5F2EA;border-bottom:1px solid var(--hair)"></div>
+      <div class="info"><b>纸 Paper</b><span>#F5F2EA · 字色 / 页面底色</span></div></div>
+    <div class="sw"><div class="chip" style="background:#C2472D"></div>
+      <div class="info"><b>朱 Vermilion</b><span>#C2472D · 智能体标识 / 重点</span></div></div>
+  </div>
+  <p class="caption">墨与纸对比 15.9:1；朱与墨对比 3.6:1，达到图形元素要求，但不用于正文文字。单色印刷时朱点转为墨色实心，或保留正片叠底的单色版。</p>
+</section>
+
+<section>
+  <div class="shead"><span class="num">05</span>
+    <div><h2>尺寸与最小使用</h2><p class="sub">图形先活下来，细节再谈。</p></div>
+  </div>
+  <div class="sizes">
+    <div class="sz"><span style="display:block;width:64px;height:64px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>64 px</div>
+    <div class="sz"><span style="display:block;width:48px;height:48px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>48 px</div>
+    <div class="sz"><span style="display:block;width:32px;height:32px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>32 px</div>
+    <div class="sz"><span style="display:block;width:24px;height:24px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>24 px</div>
+    <div class="sz"><span style="display:block;width:16px;height:16px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>16 px</div>
+    <div class="sz"><span style="display:block;width:24px;height:24px"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程智能体 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g><circle cx="840" cy="232" r="56" fill="#C2472D"/></svg></span>智能体 24 px</div>
+  </div>
+  <p class="caption">标志最小 24px；横式组合建议标志不小于 28px 高；低于 24px 时只保留图形。单色、烫印、刺绣使用 <code>logo-*-mono.svg</code>。</p>
+</section>
+
+<section>
+  <div class="shead"><span class="num">06</span>
+    <div><h2>使用场景</h2><p class="sub">先看它在真实容器里的样子，再决定要不要改。</p></div>
+  </div>
+  <div class="apps">
+    <div class="app"><div class="stage"><div class="avatar"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></div></div>社群头像 / 圆形容器</div>
+    <div class="app"><div class="stage"><div class="tab"><span class="tabicon"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><rect width="1024" height="1024" rx="224" ry="224" fill="#15181D"/><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span>老孟中文编程语言</div></div>浏览器标签 / 16–32 px</div>
+    <div class="app"><div class="stage">
+        <div class="terminal">
+          <div class="bar"><span class="darklogo"><svg class="mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img"><title>老孟中文编程语言 标志</title><g color="#F5F2EA"><path d="M 470 204 C 462 356 458 690 470 838 L 554 828 C 566 690 562 356 554 194 Z" fill="currentColor"/><path d="M 288.0 342.0 H 736.0 A 26.0 26.0 0 0 1 762.0 368.0 V 672.0 A 26.0 26.0 0 0 1 736.0 698.0 H 288.0 A 26.0 26.0 0 0 1 262.0 672.0 V 368.0 A 26.0 26.0 0 0 1 288.0 342.0 Z" fill="none" stroke="currentColor" stroke-width="92" stroke-linejoin="round"/></g></svg></span><span>laomeng · zhongwen</span></div>
+          <div class="line"><i>孟</i> 打印「你好，世界」</div>
+        </div></div>终端标题栏 / 反白版</div>
+  </div>
+</section>
+
+<section>
+  <div class="shead"><span class="num">07</span>
+    <div><h2>使用规范</h2><p class="sub">能改的是尺寸和底色，不能改的是结构。</p></div>
+  </div>
+  <div class="rules">
+    <div class="rule ok"><h4><span class="mark">✓</span>可以</h4>
+      <ul>
+        <li>等比缩放，长边不小于 24px</li>
+        <li>在浅色底用墨版，在深色底用反白版</li>
+        <li>单色印刷、刻章、刺绣使用 mono 版</li>
+        <li>组合时保持字格与字标之间 62 的固定间距</li>
+      </ul></div>
+    <div class="rule no"><h4><span class="mark">✕</span>不可以</h4>
+      <ul>
+        <li>拉伸、压扁或单独改变字格圆角</li>
+        <li>把朱点加到语言标志上，或把朱点换成其他颜色</li>
+        <li>给图形加投影、描边、渐变或立体效果</li>
+        <li>在标志内部或紧贴边缘叠放文字</li>
+      </ul></div>
+  </div>
+</section>
+
+<footer>
+  <div>老孟 · 中文编程 标志系统 v1.0 · 2026.11</div>
+  <div class="fine">
+    字标使用 Noto Sans SC（SIL Open Font License 1.1，可商用）。如用于商标注册，建议先将字标转为轮廓并单独申请图形与文字商标。<br>
+    本文件为单文件交付：所有图形为内联 SVG，不依赖网络与外部字体文件；文本字标需在装有 Noto Sans SC 或回退字体的环境中显示。
+  </div>
+</footer>
+
+</div>
+</body>
+</html>

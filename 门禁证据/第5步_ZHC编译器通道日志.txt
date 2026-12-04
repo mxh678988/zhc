@@ -1,0 +1,10 @@
+ZHC 语言服务已启动：c:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\编辑器\zhc-lsp\zhc_lsp.py
+ZHC 语言服务已启动：C:\Users\15266\.vscode\extensions\laomeng.zhc-chinese-language-0.2.2\zhc-lsp\zhc_lsp.py
+ZHC 语言服务已启动：C:\Users\15266\.vscode\extensions\laomeng.zhc-chinese-language-0.2.2\zhc-lsp\zhc_lsp.py
+ZHC 语言服务已启动：C:\Users\15266\.vscode\extensions\laomeng.zhc-chinese-language-0.2.2\zhc-lsp\zhc_lsp.py
+> E:\Program Files\Tencent\Marvis\MarvisAgent\1.60.3400.795\runtime\python311\python.exe C:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\zhc.py c:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\点验_写改跑.zc --run
+[编译成功] c:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\点验_写改跑.exe
+6
+> E:\Program Files\Tencent\Marvis\MarvisAgent\1.60.3400.795\runtime\python311\python.exe C:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\zhc.py c:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\点验_写改跑.zc --run
+[编译成功] c:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\点验_写改跑.exe
+6

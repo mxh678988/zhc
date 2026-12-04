@@ -1,0 +1,113 @@
+{
+  "冻结项": "ZHC-LANG-1.7",
+  "冻结对象": "编译器实现快照 + 契约族 1.6（实现层修复两处契约-实现分歧：①循环缺省步长 ②定义带等号初值）。契约语义面（关键字 44 / 保留词 72 / 内置 39 / 类型 11 / 码位 38 / CLI 9 参数 / 桥 11 方法 / 智能体协议面 / 第二目标 wasm32-wasip1）相对 1.6 零新增、零删改；契约_1.6.json 与 契约_1.6.md 逐字节未动，本版为纯实现收敛",
+  "冻结时刻": "2026-11-12 08:31:18",
+  "契约版本": "2.2",
+  "契约族版本": "1.6",
+  "只增不改": true,
+  "前序冻结": "ZHC-LANG-1.6（契约版本 2.2，快照 推理\\冻结\\ZHC-LANG-1.6，仍有效；本版为其实现层延续，语义面等义）",
+  "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7",
+  "契约件": {
+    "zhc_基线_2.2.py": {
+      "字节": 155671,
+      "行数": 3897,
+      "SHA256": "ea7ec452f3883736f6ceecb5ddb77edbb3674af8cb3dfb4c3dbadcf81192fa03",
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7\\zhc_基线_2.2.py"
+    },
+    "契约_1.6.json": {
+      "字节": 57250,
+      "行数": 1729,
+      "SHA256": "2fdff09d793f771b9fa7d41a8d326b3d2c37fd0d69a8f1d6c7736de3274bd2ab",
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7\\契约_1.6.json"
+    },
+    "契约_1.6.md": {
+      "字节": 6456,
+      "行数": 85,
+      "SHA256": "f9b3f04c5ee674a244b4cfdcde204f2ee6b421e8367fd728650e9bc0bae0258d",
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7\\契约_1.6.md"
+    },
+    "门禁_4.3_报告.json": {
+      "字节": 31434,
+      "行数": 868,
+      "SHA256": "afac3a41e3d796d1cde837d9a432dbecf67ab080991f2ada48527ac8f9bc532f",
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7\\门禁_4.3_报告.json"
+    },
+    "门禁_AB全量_契约1.1_报告.json": {
+      "字节": 3541,
+      "行数": 153,
+      "SHA256": "e89b40d93815c2cca86e1c74b9616e03ab04ea3f55d7c3642216af738fb6f7a0",
+      "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.7\\门禁_AB全量_契约1.1_报告.json"
+    }
+  },
+  "验收": {
+    "缺陷修复": {
+      "①循环缺省步长": {
+        "位置": "stmt_for() 步长缺省分支",
+        "原实现": "e_step = (\"1LL\", \"int\")",
+        "根因": "漏解包，emit 插入 Python 元组 repr，生成 C 的 `_s = ('1LL', 'int');` 退化为逗号表达式，_s 取到多字符常量 6909556，首轮后越界退出",
+        "现实现": "e_step = \"1LL\"",
+        "全库扫描": "逐行检索 `= (\"…\", \"…\")` 形态，仅命中该行，无同类残留"
+      },
+      "②定义带等号初值": {
+        "位置": "stmt_define()",
+        "原实现": "只判语句边界/同行，未消费等号",
+        "现象": "`定义 总和 为 整数 = 0` 报 E203",
+        "现实现": "先 _has_eq = self.accept_op(\"=\")，有等号即跳无初值分支直入表达式解析；无等号时旧判据保留",
+        "契约依据": "references\\契约_1.6_全量参考.md 第 26 行 `定义 x 为 类型 [=初值]`；运算符表含 `=`"
+      },
+      "契约依据_循环": "references\\契约_1.6_全量参考.md 第 30 行 `循环 i 从 a 到 b [步 s] … 结束`"
+    },
+    "验证矩阵": {
+      "规模": 27,
+      "级别": "release 级实跑",
+      "样本": "循环 1 到 5 → 1 2 3 4 5；1..100 累加 → 5050；嵌套 3×3 → 9；边界表达式 从 1+1 到 2*3 → 2 3 4 5 6",
+      "定义带等号": "= 1+2*3 → 7；文本/逻辑/浮点初值正常；函数体内 `定义 果 为 整数 = 数 * 2` → 42",
+      "未回归": "显式步长、当 循环、不带等号的旧写法（含纯声明零值）、选摘示例 7 件输出逐字一致",
+      "错误路径对齐": "`= ` 空初值报 E203；`= 1 2` 与旧写法 `1 2` 同报 E202；`定义 乙 为 文本 = 甲`（甲 为整数）带/不带等号同报 E309，证明等号仅作语法分隔",
+      "日志": "temp\\regress\\regress5.py、temp\\regress\\r5.out.log"
+    },
+    "门禁全量重跑": {
+      "门禁_4.3": {
+        "PASS": 114,
+        "FAIL": 0,
+        "SKIP": 0,
+        "耗时秒": 231.9,
+        "结论": "PASS"
+      },
+      "口径": "内核 SHA256 已变（62d3f77a… → ea7ec452…），故按 §六 要求全量重跑，不再沿用 1.6 的继承口径",
+      "报告路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_4.3_报告.json"
+    },
+    "壳侧复验": {
+      "命令": "cargo test --release --locked",
+      "结果": "4 passed / 0 failed / 7.40s",
+      "用例": [
+        "t1_zhc_env_定位到内核",
+        "t2_zhc_run_成功用例_中文输出透传",
+        "t3_zhc_run_语法错误_中文错误码透传",
+        "t4_zhc_check_诊断_JSON_两态"
+      ],
+      "GUI点击层": "UIA 驱动 WebView2 复跑通过：载入示例 → [编译成功] + 5050 + [退出码 0]；诊断 JSON ok:true；关窗无残留进程",
+      "壳源码": "src\\main.rs、ui\\index.html、tauri.conf.json 一行未动；zhc-studio.exe 5,882,880 B / DB685F13…20A44F 未变"
+    },
+    "内核同源": {
+      "线上zhc.py_SHA256": "ea7ec452f3883736f6ceecb5ddb77edbb3674af8cb3dfb4c3dbadcf81192fa03",
+      "快照_SHA256": "ea7ec452f3883736f6ceecb5ddb77edbb3674af8cb3dfb4c3dbadcf81192fa03",
+      "一致": true,
+      "字节": 155671,
+      "行数": 3897
+    },
+    "架构自检": {
+      "说明": "指针切至本快照后复跑，结果见台账条目与交付说明"
+    }
+  },
+  "指纹口径": "条目 SHA256 取『契约主件 契约_1.6.json』；快照(冻结档案.json) 走 快照SHA256、配套件各件走自身 SHA256 逐件核验；md 快照与 方案\\契约_1.6.md 逐字节同源；AB 全量报告因契约 1.1 用例面未变沿用 1.6 快照内原件，逐字节复核相同后入本快照；门禁_4.3_报告为本轮实测重跑产物。",
+  "相对上一版": {
+    "上一版": "ZHC-LANG-1.6（契约版本 2.2 / 契约json 57250 字节 / 2fdff09d…4bd2ab / 基线件 zhc_基线_2.1.py 155428 字节 62d3f77a…b6b6b7）",
+    "改动面": "仅实现层：stmt_for 缺省步长、stmt_define 等号初值两处修复。契约 json/md 零改动，语义面七组零改动",
+    "内核变化": "155428 → 155671 字节（+243）；行数 3894 → 3897；SHA256 62d3f77a…b6b6b7 → ea7ec452…92fa03",
+    "契约json变化": "无（57250 字节 / 2fdff09d…4bd2ab，与 1.6 逐字节相同）",
+    "契约md变化": "无（6456 字节 / f9b3f04c…b0258d）",
+    "口径说明": "契约版本维持 2.2：本版不改契约，只让实现追上 1.6 已宣告的契约语义。基线件命名 zhc_基线_2.2.py 表示实现层首次落于 2.2 号（1.6 版因内核零改动沿用 2.1 件）"
+  },
+  "状态": "已冻结"
+}

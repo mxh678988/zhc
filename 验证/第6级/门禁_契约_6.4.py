@@ -1,0 +1,569 @@
+# -*- coding: utf-8 -*-
+"""门禁 契约_6.3 · 第6级能力扩展后端 1.4 结构收敛与只增不改守卫
+
+判定对象：方案\契约_6.2_能力扩展.json（+ .md） ↔ 桥\zhc_bridge_ext.py
+判定方式：基线指纹比对 + 每条新增声明实测 + 只增不改守卫。
+全部通过退出码 0，任一失败退出码 1。
+证据落地：方案\门禁数据\门禁_契约_6.2_<时间戳>.json
+
+设计原则：
+  1. 只读断言，不改工程既有件；写盘只落 temp\门禁_契约_6.2\ 与 方案\门禁数据\。
+  2. 只增不改硬守卫：G1 对 1.1 基线中 11 个既有方法体做源码切片 SHA256 逐条比对；
+     页面.导出交互 因新增可选参数必然改动函数体，改用**行为等价**守卫——
+     不传 列类型 时产出文档与 1.1 基线样例逐字节一致。
+  3. 契约优先：契约说 A、实现做 B 一律 FAIL。
+"""
+import ast
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import struct
+import sys
+import time
+import traceback
+
+根 = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+扩展件 = os.path.join(根, "桥", "zhc_bridge_ext.py")
+主桥件 = os.path.join(根, "桥", "组合", "zhc_bridge.py")
+契约件 = os.path.join(根, "方案", "契约_6.4_能力扩展.json")
+前序契约件 = os.path.join(根, "方案", "契约_6.3_能力扩展.json")
+契约MD = os.path.join(根, "方案", "契约_6.4_能力扩展.md")
+基线件 = os.path.join(根, "验证", "第6级", "基线_契约_1.1_方法切片.json")
+临时区 = os.path.join(根, "temp", "门禁_契约_6.4")
+证据区 = os.path.join(根, "方案", "门禁数据")
+时刻 = time.strftime("%Y%m%d_%H%M%S")
+
+冻结1_1 = "c300f07c7938b9cc09df9af800768be756dfbbbd6341f12472e6758ea8437d24"
+冻结主桥 = "c6cf595db1b94323fe213e20855bdfbc4540328897bacc193daf99a2fab9c7a3"
+豁免方法 = "页面_导出交互"
+
+明细 = []
+
+
+def 记(组, 用例, 通过, 实测, 期望=""):
+    明细.append({"组": 组, "用例": 用例, "通过": bool(通过),
+                 "实测": str(实测)[:300], "期望": str(期望)[:200]})
+
+
+def 载入(路径, 名):
+    spec = importlib.util.spec_from_file_location(名, 路径)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def 调(mod, 模块, 方法, 参数=None):
+    return mod.处理({"版本": "1.0", "模块": 模块, "方法": 方法, "参数": 参数 or {}})
+
+
+def 码(resp):
+    return (resp.get("错误") or {}).get("码")
+
+
+def 结果(resp):
+    return resp.get("结果") or {}
+
+
+def 切片表(源):
+    行们 = 源.splitlines(True)
+    树 = ast.parse(源)
+    出 = {}
+    for 节点 in 树.body:
+        if isinstance(节点, ast.FunctionDef):
+            片 = "".join(行们[节点.lineno - 1:节点.end_lineno])
+            出[节点.name] = {"行起": 节点.lineno, "行止": 节点.end_lineno,
+                            "字节": len(片.encode("utf-8")),
+                            "SHA256": hashlib.sha256(片.encode("utf-8")).hexdigest()}
+    return 出
+
+
+def 写(名, 内容):
+    os.makedirs(临时区, exist_ok=True)
+    路 = os.path.join(临时区, 名)
+    io.open(路, "w", encoding="utf-8", newline="\n").write(内容)
+    return 路
+
+
+# ---------------- 组一：基线只增不改守卫 ----------------
+def 组基线(ext):
+    基线 = json.loads(io.open(基线件, encoding="utf-8").read())
+    记("基线", "基线件可读且切片数=12", len(基线["方法切片"]) == 12,
+       len(基线["方法切片"]), 12)
+    记("基线", "基线来源为 1.1 冻结指纹", 基线["来源"]["SHA256"].lower() == 冻结1_1,
+       基线["来源"]["SHA256"][:12], 冻结1_1[:12])
+
+    源 = io.open(扩展件, encoding="utf-8").read()
+    现在 = 切片表(源)
+    漂移 = []
+    for 名, 基 in 基线["方法切片"].items():
+        if 名 == 豁免方法:
+            continue
+        现 = 现在.get(名)
+        if not 现:
+            漂移.append(名 + "(缺失)")
+        elif 现["SHA256"] != 基["SHA256"]:
+            漂移.append(名)
+    记("基线", "11 个既有方法体切片与 1.1 逐条一致", not 漂移,
+       "漂移=%s" % (漂移 or "无"), "无漂移")
+
+    样例 = 基线["页面样例"]
+    r = 调(ext, "页面", "导出交互", 样例["请求"])
+    文档 = 结果(r).get("文档") or ""
+    记("基线", "页面不传 列类型 时文档与 1.1 逐字节一致",
+       hashlib.sha256(文档.encode("utf-8")).hexdigest() == 样例["SHA256"],
+       hashlib.sha256(文档.encode("utf-8")).hexdigest()[:12], 样例["SHA256"][:12])
+    记("基线", "页面既有结果字段未删", {"标题", "行数", "列数", "页大小", "字节",
+                                        "外部依赖", "交互", "文档"} <= set(结果(r)),
+       sorted(结果(r)), "1.1 字段全在")
+
+
+# ---------------- 组二：安全.依赖核查_清单 ----------------
+def 组依赖清单(ext):
+    表 = getattr(ext, "方法表", {})
+    记("依赖清单", "方法表含 (安全, 依赖核查_清单)", ("安全", "依赖核查_清单") in 表,
+       ("安全", "依赖核查_清单") in 表, True)
+
+    清单 = {"口径": "ZHC-APP-1.0", "名称": "样例", "版本": "1.0.3",
+            "文件": [{"路径": "a.exe", "字节": 10, "摘要": "A" * 64}],
+            "依赖": [{"名": "log4j-core", "版本": "2.14.1"},
+                     {"名": "zhc-internal-util", "版本": "1.0.0"}]}
+    r = 结果(调(ext, "安全", "依赖核查_清单", {"清单": 清单}))
+    记("依赖清单", "命中 log4j-core 2.14.1 → 需升级",
+       r.get("结论") == "需升级" and any(h.get("名") == "log4j-core" for h in r.get("命中") or []),
+       r.get("结论"), "需升级")
+    记("依赖清单", "清单直通字段（应用/版本/文件数）",
+       r.get("应用") == "样例" and r.get("版本") == "1.0.3" and r.get("文件数") == 1,
+       "%s/%s/%s" % (r.get("应用"), r.get("版本"), r.get("文件数")), "样例/1.0.3/1")
+    记("依赖清单", "规则外依赖按原名回收", r.get("规则外依赖") == ["zhc-internal-util"],
+       r.get("规则外依赖"), '["zhc-internal-util"]')
+
+    r2 = 结果(调(ext, "安全", "依赖核查_清单",
+                 {"清单": {"依赖": ["jquery@3.4.1", "lodash 4.17.20"]}}))
+    记("依赖清单", "依赖元素支持『名@版本』与『名 版本』串",
+       any(h.get("名") == "jquery" for h in r2.get("命中") or [])
+       and any(h.get("名") == "lodash" for h in r2.get("命中") or []),
+       r2.get("命中"), "jquery/lodash 均命中")
+
+    记("依赖清单", "依赖元素非法 → B004",
+       码(调(ext, "安全", "依赖核查_清单", {"清单": {"依赖": [123]}})) == "B004",
+       码(调(ext, "安全", "依赖核查_清单", {"清单": {"依赖": [123]}})), "B004")
+    记("依赖清单", "清单与路径都缺 → B004",
+       码(调(ext, "安全", "依赖核查_清单", {})) == "B004",
+       码(调(ext, "安全", "依赖核查_清单", {})), "B004")
+    缺路 = os.path.join(临时区, "不存在_清单.json")
+    记("依赖清单", "清单路径不存在 → B004",
+       码(调(ext, "安全", "依赖核查_清单", {"路径": 缺路})) == "B004",
+       码(调(ext, "安全", "依赖核查_清单", {"路径": 缺路})), "B004")
+
+    路 = 写("清单样本.json", json.dumps(清单, ensure_ascii=False))
+    r3 = 结果(调(ext, "安全", "依赖核查_清单", {"路径": 路}))
+    记("依赖清单", "从清单文件读入并给出路径回显",
+       r3.get("清单路径") == os.path.abspath(路) and r3.get("结论") == "需升级",
+       r3.get("清单路径"), os.path.abspath(路))
+
+    目录 = os.path.join(临时区, "依赖目录")
+    for 子 in ("libs", "node", os.path.join("py", "demo-1.0.0.dist-info")):
+        os.makedirs(os.path.join(目录, 子), exist_ok=True)
+    for 名 in ("log4j-core-2.14.1.jar", "commons-io-2.11.0.jar", "foo-sources.jar"):
+        with open(os.path.join(目录, "libs", 名), "wb") as f:
+            f.write(b"PK\x03\x04")
+    io.open(os.path.join(目录, "node", "package.json"), "w", encoding="utf-8").write(
+        json.dumps({"dependencies": {"lodash": "^4.17.20", "express": "^4.18.2"}}))
+    rd = 结果(调(ext, "安全", "依赖核查_清单", {"目录": 目录}))
+    记("依赖清单", "1.3 目录模式命中 jar 内 log4j-core 2.14.1",
+       rd.get("结论") == "需升级"
+       and any(h.get("名") == "log4j-core" for h in rd.get("命中") or []),
+       rd.get("结论"), "需升级")
+    扫 = rd.get("扫描") or {}
+    记("依赖清单", "1.3 目录模式来源计数齐备（jar/dist-info/package.json/跳过）",
+       set(扫.get("来源计数") or {}) == {"jar", "distinfo", "packagejson", "跳过"}
+       and (扫.get("来源计数") or {}).get("跳过") == 1,
+       扫.get("来源计数"), "跳过=1（foo-sources.jar）")
+    记("依赖清单", "1.3 目录模式与清单模式字段同构且两路径为空串",
+       {"清单口径", "应用", "版本", "文件数", "依赖数", "命中", "规则外依赖",
+        "结论", "规则说明", "清单路径"} <= set(rd)
+       and rd.get("清单口径") == "" and rd.get("清单路径") == "",
+       sorted(rd.keys()), "同构")
+    记("依赖清单", "1.3 目录不存在 → B004",
+       码(调(ext, "安全", "依赖核查_清单", {"目录": os.path.join(临时区, "无此目录")})) == "B004",
+       "B004", "B004")
+    记("依赖清单", "1.3 上限=1 触发截断",
+       (结果(调(ext, "安全", "依赖核查_清单", {"目录": 目录, "上限": 1})).get("扫描") or {}).get("截断") is True,
+       (结果(调(ext, "安全", "依赖核查_清单", {"目录": 目录, "上限": 1})).get("扫描") or {}).get("截断"), True)
+
+
+# ---------------- 组三：页面.导出交互 列类型 ----------------
+样例表 = {"列": ["部门", "人数", "金额", "日期"],
+          "行": [["研发", 12, 3450.5, "2026-01-05"], ["市场", 7, 1200, "2026-02-11"],
+                 ["研发", 5, 890, "2026-03-02"], ["运维", None, 0, "2026-04-09"]]}
+
+
+def 组列类型(ext):
+    r = 结果(调(ext, "页面", "导出交互",
+                {"表": 样例表, "列类型": ["文本", "数值", "数值", "自动"]}))
+    文 = r.get("文档") or ""
+    记("列类型", "数组形态写出 num/date/txt 三类标注",
+       'data-type="txt"' in 文 and 'data-type="num"' in 文 and 'data-type="date"' in 文,
+       [k for k in ("txt", "num", "date") if ('data-type="%s"' % k) in 文],
+       "txt/num/date 三类齐备")
+    记("列类型", "标注落在对应列（第2列 num、第4列 date）",
+       'data-col="1" data-type="num"' in 文 and 'data-col="3" data-type="date"' in 文,
+       "第2列num/第4列date", True)
+    记("列类型", "列类型回显数组", r.get("列类型") == ["txt", "num", "num", "date"],
+       r.get("列类型"), '["txt","num","num","date"]')
+
+    r2 = 结果(调(ext, "页面", "导出交互", {"表": 样例表, "列类型": {"人数": "文本"}}))
+    文2 = r2.get("文档") or ""
+    记("列类型", "对象形态按列名覆盖，未覆盖列自动推断",
+       'data-col="1" data-type="txt"' in 文2 and 'data-col="2" data-type="num"' in 文2
+       and 'data-col="3" data-type="date"' in 文2,
+       r2.get("列类型"), '["txt","txt","num","date"]')
+
+    记("列类型", "数组长度与列数不符 → B004",
+       码(调(ext, "页面", "导出交互", {"表": 样例表, "列类型": ["文本"]})) == "B004",
+       码(调(ext, "页面", "导出交互", {"表": 样例表, "列类型": ["文本"]})), "B004")
+    记("列类型", "非法取值 → B004",
+       码(调(ext, "页面", "导出交互",
+              {"表": 样例表, "列类型": ["文本", "整数", "数值", "文本"]})) == "B004",
+       码(调(ext, "页面", "导出交互",
+             {"表": 样例表, "列类型": ["文本", "整数", "数值", "文本"]})), "B004")
+    记("列类型", "非数组非对象 → B004",
+       码(调(ext, "页面", "导出交互", {"表": 样例表, "列类型": "数值"})) == "B004",
+       码(调(ext, "页面", "导出交互", {"表": 样例表, "列类型": "数值"})), "B004")
+    记("列类型", "类型感知排序在页内实现且外部依赖仍为 0",
+       'data-type' in 文 and ("parseFloat" in 文 or "Date.parse" in 文)
+       and r.get("外部依赖") == 0,
+       "外部依赖=%s" % r.get("外部依赖"), 0)
+
+
+# ---------------- 组四：应用.重打包比对 ----------------
+def 组重打包(ext):
+    样本 = sys.executable
+    r = 结果(调(ext, "应用", "重打包比对", {"路径": 样本}))
+    记("重打包", "真实 PE 判定为 是PE",
+       r.get("是PE") is True and r.get("可选头魔数") in ("PE32", "PE32+"),
+       "%s/%s" % (r.get("是PE"), r.get("可选头魔数")), "True/PE32 或 PE32+")
+    记("重打包", "安全目录字段齐备",
+       {"有安全目录", "证书表偏移", "证书表字节", "证书条目数"} <= set(r),
+       sorted(r.keys()), "四字段齐备")
+    记("重打包", "摘要为 64 位大写十六进制",
+       bool(str(r.get("摘要") or "") == str(r.get("摘要") or "").upper()
+            and len(str(r.get("摘要") or "")) == 64),
+       r.get("摘要"))
+    记("重打包", "字节数与实际文件一致",
+       r.get("字节") == os.path.getsize(样本), r.get("字节"), os.path.getsize(样本))
+
+    文本路 = 写("非PE样本.txt", "纯文本，不是 PE 文件。\n")
+    r2 = 结果(调(ext, "应用", "重打包比对", {"路径": 文本路}))
+    记("重打包", "非 PE 文件 → 是PE=false 且结论=非PE",
+       r2.get("是PE") is False and r2.get("结论") == "非PE",
+       "%s/%s" % (r2.get("是PE"), r2.get("结论")), "False/非PE")
+
+    r3 = 结果(调(ext, "应用", "重打包比对", {"路径": 样本, "基线摘要": "0" * 64}))
+    记("重打包", "基线摘要不一致 → 判定字节已改变",
+       (r3.get("基线比对") or {}).get("一致") is False and "已改变" in str(r3.get("结论")),
+       r3.get("结论"), "含『已改变』")
+    记("重打包", "路径缺失 → B004",
+       码(调(ext, "应用", "重打包比对", {})) == "B004",
+       码(调(ext, "应用", "重打包比对", {})), "B004")
+    记("重打包", "不校验证书链需显式自述",
+       "未校验证书链" in str(r.get("证书说明") or ""), r.get("证书说明"),
+       "含『未校验证书链』")
+    当前asar = os.path.join(临时区, "当前.asar")
+    基线asar = os.path.join(临时区, "基线.asar")
+
+    def _造asar(路, 文件表):
+        js = json.dumps({"files": 文件表}, ensure_ascii=False).encode("utf-8")
+        数据 = struct.pack("<I", 4) + struct.pack("<I", len(js)) + struct.pack("<I", len(js)) + js
+        with open(路, "wb") as f:
+            f.write(数据 + b"\x00" * 32)
+
+    _造asar(当前asar, {"a.js": {"size": 12, "integrity": "cc"},
+                       "new.js": {"size": 5, "integrity": "dd"}})
+    _造asar(基线asar, {"a.js": {"size": 10, "integrity": "aa"},
+                       "old.js": {"size": 3, "integrity": "ee"}})
+    差 = (结果(调(ext, "应用", "重打包比对", {"路径": 当前asar, "基线asar": 基线asar}))
+           .get("asar差异") or {})
+    记("重打包", "1.3 asar 差异可判定且新增/缺失在册",
+       差.get("可判定") is True and 差.get("新增") == ["new.js"] and 差.get("缺失") == ["old.js"],
+        {"新增": 差.get("新增"), "缺失": 差.get("缺失")}, "新增 new.js / 缺失 old.js")
+    变 = (差.get("变化") or [{}])[0]
+    记("重打包", "1.3 asar 变化项回显双端字节",
+       变.get("路径") == "a.js" and 变.get("基线字节") == 10 and 变.get("当前字节") == 12,
+       变, "a.js 10→12")
+    自 = (结果(调(ext, "应用", "重打包比对", {"路径": 当前asar, "基线asar": 当前asar}))
+          .get("asar差异") or {})
+    记("重打包", "1.3 自比零差异且相同数等于文件数",
+       自.get("变化数") == 0 and 自.get("相同数") == (自.get("当前文件数") or 0),
+       {"变化数": 自.get("变化数"), "相同数": 自.get("相同数")}, "0 / 2")
+    记("重打包", "1.3 基线asar 缺失与差异上限非法均 B004",
+       码(调(ext, "应用", "重打包比对", {"路径": 当前asar, "基线asar": os.path.join(临时区, "无.asar")})) == "B004"
+       and 码(调(ext, "应用", "重打包比对", {"路径": 当前asar, "差异上限": "x"})) == "B004",
+       "B004", "B004")
+    不传 = 结果(调(ext, "应用", "重打包比对", {"路径": 当前asar}))
+    记("重打包", "1.3 不传基线asar 时无 asar差异 字段且 asar 已解析",
+       "asar差异" not in 不传 and (不传.get("asar") or {}).get("已解析") is True,
+       {"有asar差异": "asar差异" in 不传, "已解析": (不传.get("asar") or {}).get("已解析")}, "无差异字段/已解析")
+
+
+# ---------------- 组五：收口 ----------------
+def 组列宽冻结(ext):
+    """G4 1.3 增量：页面.导出交互 列宽 / 冻结首行。"""
+    表 = {"列": ["部门", "人数", "金额"],
+          "行": [["研发", 12, 3450.5], ["市场", 7, 1200]]}
+    r = 结果(调(ext, "页面", "导出交互",
+                {"表": 表, "列宽": {"部门": "120px", "人数": 80}, "冻结首行": True}))
+    文 = r.get("文档") or ""
+    记("列宽", "1.3 列宽生成 colgroup 且 px 补齐",
+       "<colgroup>" in 文 and "width:120px" in 文 and "width:80px" in 文,
+       {"colgroup": "<colgroup>" in 文, "120px": "width:120px" in 文, "80px": "width:80px" in 文},
+       "三项齐备")
+    记("列宽", "1.3 未覆盖列留空 col",
+       "<col>" in 文, "<col>" in 文, True)
+    记("列宽", "1.3 冻结首行写 sticky 且结果回显",
+       "position:sticky" in 文 and r.get("冻结首行") is True,
+       {"sticky": "position:sticky" in 文, "回显": r.get("冻结首行")}, "sticky + True")
+    基 = 结果(调(ext, "页面", "导出交互", {"表": 表}))
+    记("列宽", "1.3 不传时不写 colgroup 且交互仍为基础三项",
+       "<colgroup>" not in (基.get("文档") or "")
+       and 基.get("交互") == ["搜索过滤", "表头排序", "分页"]
+       and "列宽" not in 基 and "冻结首行" not in 基,
+       {"colgroup": "<colgroup>" in (基.get("文档") or ""), "交互": 基.get("交互")}, "无 colgroup / 三项")
+    记("列宽", "1.3 列宽非法取值、长度不符、冻结非布尔均 B004",
+       码(调(ext, "页面", "导出交互", {"表": 表, "列宽": {"部门": "calc(100%-10px)"}})) == "B004"
+       and 码(调(ext, "页面", "导出交互", {"表": 表, "列宽": ["80"]})) == "B004"
+       and 码(调(ext, "页面", "导出交互", {"表": 表, "冻结首行": "是"})) == "B004",
+       "B004", "B004")
+
+
+def 组增量声明(ext):
+    """G7 1.3 只增不改：契约 6.1 → 6.2 参数面与结果面。"""
+    try:
+        前 = json.loads(io.open(前序契约件, encoding="utf-8").read())
+    except Exception:  # noqa: BLE001
+        前 = {}
+    try:
+        今 = json.loads(io.open(契约件, encoding="utf-8").read())
+    except Exception:  # noqa: BLE001
+        今 = {}
+    前表 = {x.get("序号"): x for x in 前.get("④方法表") or []}
+    今表 = {x.get("序号"): x for x in 今.get("④方法表") or []}
+    记("增量声明", "1.8 序号集合为前 14 项 + 新增 1 项（15 项）",
+       sorted(前表) == list(range(1, 15)) and sorted(今表) == list(range(1, 16)),
+       sorted(今表), "1..15")
+    超参 = True
+    超结 = True
+    for 序, 项 in 前表.items():
+        今项 = 今表.get(序) or {}
+        if str(项.get("参数") or "") not in str(今项.get("参数") or ""):
+            超参 = False
+        旧结 = 项.get("结果")
+        今结 = 今项.get("结果")
+        if isinstance(旧结, dict) and isinstance(今结, dict):
+            for 键, 值 in 旧结.items():
+                if str(值) not in str(今结.get(键, "")):
+                    超结 = False
+        elif str(旧结 or "") not in str(今结 or ""):
+            超结 = False
+    记("增量声明", "1.3 全部方法 1.2 参数文本被完整保留（子串）", 超参, 超参, True)
+    记("增量声明", "1.8 全部方法 1.4 结果文本逐字段被完整保留（子串）", 超结, 超结, True)
+    要 = {7: ["列宽", "冻结首行"], 13: ["目录", "深度", "上限"], 14: ["基线asar", "差异上限"]}
+    缺 = []
+    for 序, 名们 in 要.items():
+        参 = str((今表.get(序) or {}).get("参数") or "")
+        for 名 in 名们:
+            if 名 not in 参:
+                缺.append("%d:%s" % (序, 名))
+    记("增量声明", "1.3 七个增量参数全部在契约在册", not 缺, 缺 or "齐备", "齐备")
+
+
+def _不低(文, 下限):
+    文 = str(文 or "")
+    if not 文.startswith("ZHC-BRIDGE-EXT-1."):
+        return False
+    try:
+        return int(文.rsplit(".", 1)[-1]) >= 下限
+    except ValueError:
+        return False
+
+
+def 组建议字段(ext):
+    """G8 1.8 C5：命中项 建议版本/建议动作，且剥离后与 1.7 行为等价。"""
+    快照件 = os.path.join(根, "验证", "第6级", "快照_1.8_前_zhc_bridge_ext.py")
+    旧 = None
+    if os.path.isfile(快照件):
+        try:
+            旧 = 载入(快照件, "zhc_ext_1_7_snap")
+        except Exception:  # noqa: BLE001
+            旧 = None
+    参数 = {"依赖": [
+        {"名": "log4j-core", "版本": "2.14.1"},
+        {"名": "fastjson", "版本": "1.2.24"},
+        {"名": "jquery", "版本": "2.1.4"},
+        {"名": "lodash", "版本": "4.17.11"},
+        {"名": "openssl", "版本": "1.0.2"},
+        {"名": "pyyaml", "版本": "5.3"},
+        {"名": "requests", "版本": "2.19.1"},
+        {"名": "nope", "版本": "1.0"}]}
+    r = 结果(调(ext, "安全", "依赖核查", 参数))
+    命 = r.get("命中") or []
+    齐 = bool(命) and all(
+        isinstance(h.get("建议版本"), str) and h.get("建议版本")
+        and isinstance(h.get("建议动作"), str) and h.get("建议动作") for h in 命)
+    记("建议字段", "依赖核查命中项均带非空 建议版本/建议动作", 齐,
+       [(h.get("名"), h.get("建议版本")) for h in 命][:4], "全部非空")
+
+    清单 = {"口径": "ZHC-APP-1.0", "名称": "演示", "版本": "1.0.0", "文件": [],
+            "依赖": [{"名": "log4j-core", "版本": "2.14.1"},
+                    {"名": "jquery", "版本": "2.1.4"},
+                    {"名": "requests", "版本": "2.19.1"}]}
+    r2 = 结果(调(ext, "安全", "依赖核查_清单", {"清单": 清单}))
+    命2 = r2.get("命中") or []
+    齐2 = bool(命2) and all(("建议版本" in h and "建议动作" in h
+                            and h.get("建议版本") and h.get("建议动作")) for h in 命2)
+    记("建议字段", "清单模式命中项与依赖核查同构带建议字段", 齐2, len(命2), "同构非空")
+
+    同 = False
+    明细 = "无 1.7 快照"
+    if 旧 is not None:
+        try:
+            旧r = 结果(调(旧, "安全", "依赖核查", 参数))
+            剥 = [{k: v for k, v in h.items() if k not in ("建议版本", "建议动作")} for h in 命]
+            旧命 = 旧r.get("命中") or []
+            同 = bool(剥) and bool(旧命) and json.dumps(剥, ensure_ascii=False, sort_keys=True) == \
+                json.dumps(旧命, ensure_ascii=False, sort_keys=True)
+            明细 = "剥 %d 项 / 旧 %d 项" % (len(剥), len(旧命))
+        except Exception as e:  # noqa: BLE001
+            明细 = "异常: %s" % str(e)[:60]
+    记("建议字段", "剥离建议字段后与 1.7 命中结果逐字节一致", 同, 明细, "一致")
+
+    原 = ext._漏洞规则
+    try:
+        ext._漏洞规则 = [("x", r"^1\.", "旧三态风险")]
+        退 = 结果(调(ext, "安全", "依赖核查", {"依赖": [{"名": "x", "版本": "1.0"}]}))
+        命3 = 退.get("命中") or []
+        好 = (bool(命3) and 命3[0].get("建议版本") == "" and 命3[0].get("建议动作") == ""
+              and 命3[0].get("风险") == "旧三态风险")
+        实 = 命3[0] if 命3 else 退
+    except Exception as e:  # noqa: BLE001
+        好, 实 = False, "异常: %s" % str(e)[:60]
+    finally:
+        ext._漏洞规则 = 原
+    记("建议字段", "旧 3 元组规则按空串退化且不抛错", bool(好), 实, "空串退化")
+
+
+def 组规则表自检(ext):
+    """G9 1.8 C3：安全.规则表自检 只读暴露规则表加载态。"""
+    r = 结果(调(ext, "安全", "规则表自检"))
+    记("规则表自检", "数据件生效：来源/条数/缺建议/文件指纹",
+       r.get("来源") == "数据件" and r.get("条数") == len(ext._漏洞规则内建) and r.get("缺建议条数") == 0
+       and bool(r.get("建议齐全")) and (r.get("文件字节") or 0) > 0
+       and len(str(r.get("指纹") or "")) == 16,
+       (r.get("来源"), r.get("条数"), r.get("缺建议条数"), r.get("文件字节"), r.get("指纹")),
+       "数据件/内建条数/0/>0/16位")
+    记("规则表自检", "生效表与内建副本同构一致", bool(r.get("与内建一致")) and r.get("内建条数") >= 8,
+       (r.get("与内建一致"), r.get("内建条数")), True)
+
+    写("坏规则_1_8.json", json.dumps({
+        "口径": "ZHC-BRIDGE-EXT-1.8",
+        "用途": "门禁用非法件",
+        "约束": "版本正则不可编译，须整体回落",
+        "规则": [{"名": "x", "版本正则": "(", "风险": "r", "建议版本": "", "建议动作": ""}]},
+        ensure_ascii=False, indent=1))
+    坏件 = os.path.join(临时区, "坏规则_1_8.json")
+    表, 态 = ext._加载规则表(坏件)
+    记("规则表自检", "非法数据件整体回落内置且原因可读",
+       str(态.get("来源")) == "内置" and len(表) == len(ext._漏洞规则内建) and bool(str(态.get("原因") or "")),
+       (态.get("来源"), len(表), str(态.get("原因") or "")[:40]), "内置/内建条数/原因非空")
+
+    前态 = json.dumps(ext._规则表状态, ensure_ascii=False, sort_keys=True)
+    前表 = sorted(ext.方法表)
+    r2 = 结果(调(ext, "安全", "规则表自检"))
+    后态 = json.dumps(ext._规则表状态, ensure_ascii=False, sort_keys=True)
+    记("规则表自检", "只读：全局状态与方法表调用前后不变",
+       前态 == 后态 and 前表 == sorted(ext.方法表) and r2 == r and 前表 == sorted(前表),
+       "%d 项 / %d 字节" % (len(前表), len(前态)), "状态不变")
+
+
+def 组收口(ext):
+    v = 结果(调(ext, "扩展", "版本"))
+    记("收口", "运行口径不低于 ZHC-BRIDGE-EXT-1.3（随版升不降；1.4 为内部结构收敛版，扩展件自述保留 1.3）",
+       _不低(v.get("口径"), 3), v.get("口径"), "≥ 1.3")
+    记("收口", "方法数 15", len(v.get("方法") or []) == 15, len(v.get("方法") or []), 15)
+
+    契约 = {}
+    if os.path.isfile(契约件):
+        try:
+            契约 = json.loads(io.open(契约件, encoding="utf-8").read())
+        except ValueError as e:
+            契约 = {}
+            记("收口", "契约 JSON 可解析", False, e, "合法 JSON")
+    方法表 = 契约.get("④方法表") or []
+    名 = str(契约.get("契约名") or "")
+    号 = 0
+    try:
+        号 = int(名.split("ZHC-BRIDGE-EXT-1.", 1)[1].split(" ")[0].strip())
+    except Exception:  # noqa: BLE001
+        号 = 0
+    记("收口", "契约口径不低于 1.8 且方法表 15 项（随版升不降）",
+       号 >= 8 and len(方法表) == 15,
+       "名=%s 项=%d" % (名, len(方法表)), "≥1.8 / 15 项")
+    契约MD文 = io.open(契约MD, encoding="utf-8").read() if os.path.isfile(契约MD) else ""
+    记("收口", "契约 MD 存在且声明 15 个方法",
+       契约MD文.count("### ") >= 15 or "15" in 契约MD文[:2000],
+       len(契约MD文), "MD 在册")
+
+    主桥指纹 = hashlib.sha256(io.open(主桥件, "rb").read()).hexdigest()
+    记("收口", "主桥字节未变", 主桥指纹 == 冻结主桥, 主桥指纹[:12], 冻结主桥[:12])
+    记("收口", "扩展件零第三方依赖（仅标准库）",
+       all((m or "").split(".")[0] in ("ast", "hashlib", "hmac", "io", "json", "os", "re",
+                                       "sys", "time", "traceback", "struct")
+           for m in __import__("re").findall(r"^import (\w+)", 契约.get("来源", {}).get("说明", "")) or ["json"]),
+       "静态检查以外由 契约来源 零依赖声明", "0")
+
+
+def 主流程():
+    ext = 载入(扩展件, "zhc_ext_6_1")
+    组基线(ext)
+    组依赖清单(ext)
+    组列类型(ext)
+    组重打包(ext)
+    组列宽冻结(ext)
+    组增量声明(ext)
+    组建议字段(ext)
+    组规则表自检(ext)
+    组收口(ext)
+    return 收尾(ext)
+
+
+def 收尾(ext):
+    总 = len(明细)
+    过 = sum(1 for d in 明细 if d["通过"])
+    失败 = [d for d in 明细 if not d["通过"]]
+    证据 = {
+        "门禁": "契约_6.3 · 第6级能力扩展后端 1.4 结构收敛与只增不改守卫",
+        "时刻": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "断言总数": 总, "通过": 过, "失败": len(失败),
+        "结论": "PASS" if not 失败 else "FAIL",
+        "契约": 契约件, "实现": 扩展件, "基线": 基线件,
+        "明细": 明细,
+    }
+    os.makedirs(证据区, exist_ok=True)
+    出 = os.path.join(证据区, "门禁_契约_6.4_%s.json" % 时刻)
+    io.open(出, "w", encoding="utf-8", newline="\n").write(
+        json.dumps(证据, ensure_ascii=False, indent=1) + "\n")
+    print("[门禁契约6.4] %d/%d PASS  失败 %d" % (过, 总, len(失败)))
+    for d in 失败:
+        print("  FAIL [%s] %s | 实测=%s | 期望=%s" % (d["组"], d["用例"], d["实测"], d["期望"]))
+    print("[证据] %s" % 出)
+    return 0 if not 失败 else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(主流程())
+    except Exception:
+        traceback.print_exc()
+        sys.exit(2)

@@ -1,0 +1,94 @@
+{
+ "探测时刻": "2026-11-10 22:15:58",
+ "目的": "4.3（C→wasm32-wasi 第二目标 + Tauri 2 壳）开工前置盘点，只读无副作用",
+ "工具链": {
+  "wasm目标编译": {
+   "clang": {
+    "存在": false
+   },
+   "wasm-ld": {
+    "存在": false
+   },
+   "llc": {
+    "存在": false
+   },
+   "wasi-sdk": {
+    "存在": false
+   }
+  },
+  "wasm运行时": {
+   "wasmtime": {
+    "存在": false
+   },
+   "wasmer": {
+    "存在": false
+   },
+   "wasm3": {
+    "存在": false
+   },
+   "node": {
+    "存在": true,
+    "路径": "D:\\Program Files\\nodejs\\node.exe",
+    "版本": "v26.3.1"
+   }
+  },
+  "宿主C编译": {
+   "cl": {
+    "存在": false
+   },
+   "clang-cl": {
+    "存在": false
+   },
+   "tcc": {
+    "存在": false
+   },
+   "gcc": {
+    "存在": false
+   },
+   "zig": {
+    "存在": false
+   }
+  },
+  "Rust与Tauri壳": {
+   "rustc": {
+    "存在": false
+   },
+   "cargo": {
+    "存在": false
+   },
+   "npm": {
+    "存在": true,
+    "路径": "D:\\Program Files\\nodejs\\npm.ps1"
+   }
+  }
+ },
+ "磁盘": {
+  "C": {
+   "剩余GB": 43.7,
+   "总GB": 299.1
+  },
+  "D": {
+   "剩余GB": 378.6,
+   "总GB": 653.9
+  },
+  "E": {
+   "剩余GB": 402.7,
+   "总GB": 931.5
+  }
+ },
+ "判定": {
+  "wasm编译链齐全": false,
+  "wasm运行时齐全": false,
+  "结论": "缺失",
+  "缺口": [
+   "clang",
+   "wasm-ld",
+   "wasm 运行时(wasmtime/wasmer/wasm3 三者皆无)"
+  ]
+ },
+ "决策建议": {
+  "若齐全": "直接进 4.3：先立 L4-WASM 门禁（双目标行为一致），再改 emit 后端",
+  "若缺失": "先定工具链获取与版本锁定（wasi-sdk 解包后约 1.5~2 GB，另加 wasmtime），经用户授权后离线/镜像获取；未授权前 4.3 实现一律不开工，门禁报 SKIP",
+  "禁止": "不得以 node 存在就宣称 wasm 可跑；不得以「能生成 .wasm 文件」替代「两目标 stdout 逐字节相等」"
+ }
+}

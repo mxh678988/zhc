@@ -1,0 +1,103 @@
+{
+  "版本": "TYR-1.48",
+  "冻结时刻": "2026-11-05 22:44:26",
+  "冻结策略": "固化即封存：正常不回退，仅故障触发回退；回退须以真机红项为依据",
+  "源码": {
+    "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\太易推理.py",
+    "快照路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\TYR-1.48\\太易推理_1.48_冻结.py",
+    "原件SHA256": "8489e65f9bd6c3697d1f07292c635b6772e54a6ad47cbedeea9fec37a50ab30c",
+    "快照SHA256": "8489e65f9bd6c3697d1f07292c635b6772e54a6ad47cbedeea9fec37a50ab30c",
+    "字节数": 656954,
+    "行数": 11208,
+    "与原件一致": true,
+    "只读": true
+  },
+  "配套件": [
+    {
+      "名称": "多模态源.py",
+      "原路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\多模态源.py",
+      "快照路径": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\TYR-1.48\\多模态源.py",
+      "原件SHA256": "e38cb73f3179d87b867a544a2f0f463c739dc1246d6bac5311ec463ca5bc0abd",
+      "快照SHA256": "e38cb73f3179d87b867a544a2f0f463c739dc1246d6bac5311ec463ca5bc0abd",
+      "字节数": 60005,
+      "只读": true,
+      "为何随冻结": "冻结件 import 它才能起（缺它连 --自测 都跑不起来）；冻结目录自带一份才算真能独立复核"
+    }
+  ],
+  "核心常量": {
+    "柔争秒": 3.0,
+    "严争秒": 8.0,
+    "柔争下限": 1.0,
+    "柔争倍": 1.25,
+    "柔样底": 3,
+    "柔样顶": 8,
+    "柔步步": 2.0,
+    "争抢封顶": 15.0,
+    "闸扫秒": 0.05
+  },
+  "接线断言": {
+    "版本串": true,
+    "柔顶接续四件套（取/夹/续/入段）": true,
+    "封顶入运行段（与主账备路同源）": true,
+    "载入时真接续": true,
+    "状态露封顶来源": true
+  },
+  "验收证据": {
+    "真机验证_柔顶接续_1.48": {
+      "过": 32,
+      "败": 0
+    },
+    "太易推理._自测": {
+      "项数": 816,
+      "败": 0
+    },
+    "冻结件独立自测": {
+      "项数": 816,
+      "败": 0,
+      "说明": "在冻结目录内跑 太易推理_1.48_冻结.py --自测"
+    },
+    "回归_老脚本_1.48": {
+      "项数": 224,
+      "败": 0,
+      "脚本数": 7
+    }
+  },
+  "本轮改动": [
+    "柔档封顶与首帧样本跟运行段同生共死：落盘入段，载入接回（不再随进程蒸发）",
+    "运行段新增两键 柔封顶 / 柔封顶样，主账与备路共用同一份，不为接续另开账",
+    "新增 _柔顶取 / _柔顶夹 / _柔顶续 / _柔顶入段 四件；_柔顶入段 以 ** 展开并入 _运行段",
+    "值先验后用：NaN/0/负值判无，超界夹回 [柔争下限,严争秒]；值不合法则样本同废",
+    "样本逐条剔脏、超界夹回、按 柔样顶 截断；老账落一次盘自动补齐两键",
+    "状态() 新增 柔封顶源（接回来的值不许冒充本次实测）",
+    "_运行数键 加 柔顶段键（参与回捞校验），_不救键 加 柔顶样键（样本不从坏档里捞）"
+  ],
+  "已知局限": [
+    "只跨进程不跨机器：账跟着机器走，搬账到另一台机器要靠最多八轮新样本拉回",
+    "样本池仍只留最近 柔样顶=8 笔，换素材类型时旧手感会赖最多八轮",
+    "首启仍是写死 3.0s（接续治重启，治不了第一次）",
+    "封顶长期顶在 8s 上限时，该查的是抽帧本身而非继续抬封顶",
+    "两次落盘之间被强杀，封顶退回上一次落盘值，最多重学一轮"
+  ],
+  "真机读数": {
+    "子A起值s": 3.0,
+    "子A止值s": 6.25,
+    "子A样本": 8,
+    "子B起值s": 6.25,
+    "子B首轮建闸超时s": 6.25,
+    "子B首轮命中": true,
+    "子B等信s": 3.684,
+    "子B该轮真落盘s": 0.178,
+    "钉常量s": 3.5,
+    "备路封顶s": 6.25,
+    "并发落盘次": 20,
+    "并发卡死": false,
+    "接续说明": "柔档封顶接续 6.25s（最近 8 笔全空手，按空手下界 ×1.25 往上试）"
+  },
+  "关联判读": [
+    "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\判读_柔顶接续_1.48.md",
+    "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\真机_柔顶接续_1.48_结果.json",
+    "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\真机验证_柔顶接续_1.48.py",
+    "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\回归_老脚本_1.48.py",
+    "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\回归_老脚本_1.48_日志.txt"
+  ]
+}

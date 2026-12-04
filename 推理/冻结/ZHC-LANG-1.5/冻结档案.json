@@ -1,0 +1,92 @@
+{
+ "冻结项": "ZHC-LANG-1.5",
+ "冻结对象": "编译器实现快照 + 契约族 1.5（补齐对外文案的第二目标表述）。契约语义面（语法集 72 关键字 / 内置 39 / 类型 11 / 码位 38 / CLI 9 参数 / 桥 11 方法 / 智能体协议面 / 第二目标 wasm32-wasip1）相对 1.4 零新增、零删改，本版为纯文案修订的实现快照更换",
+ "冻结时刻": "2026-11-11 18:22:05",
+ "契约版本": "2.1",
+ "契约族版本": "1.5",
+ "只增不改": true,
+ "前序冻结": "ZHC-LANG-1.4（契约版本 2.0，快照 推理\\冻结\\ZHC-LANG-1.4，仍有效；本版语义为其等义延续）",
+ "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.5",
+ "契约件": {
+  "zhc_基线_2.1.py": {
+   "字节": 155428,
+   "行数": 3894,
+   "SHA256": "62d3f77acfd7a129a5394b27a8b733c20e4ba0de1bae45f43142e4bf2af6b6b7",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\zhc.py"
+  },
+  "契约_1.5.json": {
+   "字节": 55941,
+   "行数": 1710,
+   "SHA256": "de0634054daa263d67484533fb78ac3e2d041ee9c4c3377a423e529f3d4a4ace",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.5.json"
+  },
+  "契约_1.5.md": {
+   "字节": 5367,
+   "行数": 71,
+   "SHA256": "1ac1c0756e7d16b5a6e7df974f3696899976acec89aee7fb2bc5b5ec69520514",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.5.md"
+  },
+  "门禁_4.3_报告.json": {
+   "字节": 31434,
+   "行数": 868,
+   "SHA256": "2fc5287dd1214f15d2a8e3cdedc0b375354443093ba42b38aa71c4bfcda6df89",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_4.3_报告.json"
+  },
+  "门禁_AB全量_契约1.1_报告.json": {
+   "字节": 3541,
+   "行数": 153,
+   "SHA256": "e89b40d93815c2cca86e1c74b9616e03ab04ea3f55d7c3642216af738fb6f7a0",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_AB全量_契约1.1_报告.json"
+  }
+ },
+ "验收": {
+  "门禁_4.3": {
+   "项数": 114,
+   "通过": 114,
+   "失败": 0,
+   "跳过": 0,
+   "退出码": 0,
+   "耗时秒": 279.6
+  },
+  "门禁_4.2复跑": {
+   "项数": 59,
+   "通过": 59,
+   "失败": 0
+  },
+  "门禁_4.1复跑": {
+   "项数": 41,
+   "通过": 41,
+   "失败": 0
+  },
+  "全量zc_A_B": {
+   "用例数": 2015,
+   "退化": 0,
+   "增量": 40
+  },
+  "架构自检": {
+   "项数": 10,
+   "通过": 10,
+   "失败": 0,
+   "C03": "回绿（线上编译器与本快照同源）"
+  },
+  "契约面_只增": {
+   "1.0与1.1与1.2与1.3与1.4条目原样存在": true,
+   "新增语义项": 0,
+   "被删改": 0
+  },
+  "文案面_反射": {
+   "模块docstring含第二目标表述": true,
+   "argparse描述含第二目标表述": true,
+   "help描述行实测": "zhc 纯中文编程语言编译器（x86-64 / wasm32-wasip1）"
+  }
+ },
+ "指纹口径": "条目 SHA256 取『契约主件 契约_1.5.json』；快照(冻结档案.json) 走 快照SHA256、配套件各件走自身 SHA256 逐件核验；md 快照与 方案\\契约_1.5.md 逐字节同源（来源字段同为方案件路径）。",
+ "相对上一版": {
+  "上一版": "ZHC-LANG-1.4（契约版本 2.0 / 155378 字节 / 95437e2c…b2d003）",
+  "改动面": "仅 zhc.py 两处对外文案：模块 docstring 首行、argparse 描述",
+  "字节变化": "155378 → 155428（+50，UTF-8 中文三字节计）",
+  "行数变化": "3894 → 3894（不变）",
+  "语义面": "①~⑦ 七组与 1.4 json 逐字节相等（生成器断言）"
+ },
+ "状态": "已冻结"
+}

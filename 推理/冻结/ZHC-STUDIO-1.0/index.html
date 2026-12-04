@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ZHC 控制台</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171c22; --line:#28313b; --txt:#e6edf3;
+    --dim:#8b98a5; --accent:#c8a05a; --ok:#4caf7d; --err:#e0605c;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--txt);font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.5px}
+  header .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:1px 8px}
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);min-height:0}
+  section{background:var(--bg);display:flex;flex-direction:column;min-height:0}
+  .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .bar .lbl{font-size:12px;color:var(--dim);margin-right:auto}
+  button{background:#1e262f;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:#1a1206;border-color:var(--accent);font-weight:600}
+  button.primary:hover{filter:brightness(1.08);color:#1a1206}
+  textarea{flex:1;width:100%;border:0;outline:0;resize:none;background:var(--bg);color:var(--txt);
+    font-family:Consolas,"Cascadia Mono","Microsoft YaHei UI",monospace;font-size:13px;line-height:1.7;padding:12px 14px;tab-size:4}
+  pre{flex:1;margin:0;overflow:auto;padding:12px 14px;font-family:Consolas,"Microsoft YaHei UI",monospace;
+    font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  .out-ok{color:var(--ok)} .out-err{color:var(--err)}
+  footer{padding:6px 16px;border-top:1px solid var(--line);background:var(--panel);font-size:11px;color:var(--dim);
+    display:flex;gap:16px;overflow:hidden;white-space:nowrap}
+  #status{color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>老孟中文编程 · ZHC 控制台</h1>
+  <span class="tag">Tauri 2 壳 0.1.0</span>
+  <span class="tag" id="status">就绪</span>
+</header>
+
+<main>
+  <section>
+    <div class="bar">
+      <span class="lbl">源码（.zc）</span>
+      <button id="btnSample">载入示例</button>
+      <button id="btnCheck">诊断</button>
+      <button class="primary" id="btnRun">编译并运行</button>
+    </div>
+    <textarea id="code" spellcheck="false"></textarea>
+  </section>
+
+  <section>
+    <div class="bar">
+      <span class="lbl">输出</span>
+      <button id="btnClear">清空</button>
+    </div>
+    <pre id="out">点「编译并运行」开始。输出与中文报错都会显示在这里。</pre>
+  </section>
+</main>
+
+<footer>
+  <span id="envZhc">zhc.py：探测中…</span>
+  <span id="envPy">python：…</span>
+</footer>
+
+<script>
+const invoke = window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core.invoke : null;
+
+const SAMPLE = `定义 甲 为 整数 1
+定义 总和 为 整数 0
+当 甲 <= 100 则
+    设 总和 为 总和 + 甲
+    设 甲 为 甲 + 1
+结束
+输出 "1 到 100 之和：", 总和`;
+
+const $code = document.getElementById('code');
+const $out  = document.getElementById('out');
+const $st   = document.getElementById('status');
+
+$code.value = SAMPLE;
+
+function show(text, cls){
+  $out.className = cls || '';
+  $out.textContent = text;
+}
+function setStatus(t){ $st.textContent = t; }
+
+async function call(cmd){
+  if(!invoke){ show('未检测到 Tauri 运行时（__TAURI__ 未注入）。请用 cargo build 出的程序启动，而不是浏览器。', 'out-err'); return; }
+  setStatus('执行中…');
+  try{
+    const r = await invoke(cmd, { source: $code.value });
+    const parts = [];
+    if(r.stdout) parts.push(r.stdout.trimEnd());
+    if(r.stderr) parts.push('[stderr]\n' + r.stderr.trimEnd());
+    parts.push(`\n[退出码 ${r.code === null ? '无' : r.code}] zhc.py = ${r.zhc}`);
+    show(parts.join('\n'), r.ok ? 'out-ok' : 'out-err');
+    setStatus(r.ok ? '完成' : '有错误');
+  }catch(e){
+    show('调用失败：' + (e && e.message ? e.message : String(e)), 'out-err');
+    setStatus('失败');
+  }
+}
+
+document.getElementById('btnRun').addEventListener('click', () => call('zhc_run'));
+document.getElementById('btnCheck').addEventListener('click', () => call('zhc_check'));
+document.getElementById('btnSample').addEventListener('click', () => { $code.value = SAMPLE; show('已载入示例。',''); });
+document.getElementById('btnClear').addEventListener('click', () => show(''));
+
+(async () => {
+  if(!invoke) return;
+  try{
+    const e = await invoke('zhc_env');
+    document.getElementById('envZhc').textContent = 'zhc.py：' + (e.zhc || '未找到');
+    document.getElementById('envPy').textContent  = 'python：' + e.python;
+    setStatus(e.zhc ? '就绪' : '未找到 zhc.py');
+  }catch(err){ /* 忽略环境探测失败 */ }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+{
+  "契约族": "ZHC-STUDIO-1.0",
+  "契约版本": "1.0",
+  "对象": "壳（ZHC 桌面控制台）↔ 内核（zhc.py）接口面",
+  "不冻结": "壳本体 exe 二进制（重打即换指纹，只登记指纹，不触发契约复核）",
+  "壳": {
+    "crate": "zhc-studio",
+    "版本": "0.1.0",
+    "tauri": "2.12.5",
+    "tauri-build": "2.7.4",
+    "identifier": "cn.laomeng.zhc.studio",
+    "productName": "ZHC Studio",
+    "frontendDist": "ui",
+    "bundle_active": false
+  },
+  "CLI调用面": {
+    "命令行": [
+      "python",
+      "-X",
+      "utf8",
+      "<zhc.py>",
+      "<src.zc>",
+      "<flag>"
+    ],
+    "run_flag": "--run",
+    "check_flag": "--诊断",
+    "解释器可覆盖": "ZHC_PYTHON",
+    "内核可覆盖": [
+      "ZHC_BIN（指向 zhc.py 文件）",
+      "ZHC_HOME（指向其目录）"
+    ],
+    "回退定位": "exe 所在目录向上最多 6 级查找 zhc.py",
+    "工作目录": "每次调用独立目录 <ZHC_STUDIO_DIR 或系统临时目录>/<tag>_<pid>_<纳秒>_<序号>",
+    "回收": "调用后整目录删除（cl 产出的 .c/.exe 一并回收）",
+    "隔离": "只经子进程调用，不 import 内核、不读冻结快照"
+  },
+  "命令面": {
+    "zhc_run": {
+      "参数": "source: String",
+      "返回": "Result<RunOutcome, String>"
+    },
+    "zhc_check": {
+      "参数": "source: String",
+      "返回": "Result<RunOutcome, String>"
+    },
+    "zhc_env": {
+      "参数": "",
+      "返回": "serde_json::Value"
+    }
+  },
+  "登记表": "zhc_run, zhc_check, zhc_env",
+  "回显结构": {
+    "RunOutcome": [
+      "ok",
+      "code",
+      "stdout",
+      "stderr",
+      "zhc"
+    ],
+    "ok": "进程退出码是否为 0",
+    "code": "退出码原值（Some(i32) / None）",
+    "stdout": "UTF-8 无损解码后的标准输出",
+    "stderr": "UTF-8 无损解码后的标准错误",
+    "zhc": "本次实际调用的 zhc.py 绝对路径"
+  },
+  "中文回显约定": {
+    "成功": "直传内核中文 stdout（如「你好，老孟」「[编译成功]」「结果：7」）",
+    "错误": "直传中文错误码行（如 [E013]、[E208]），壳不做二次翻译",
+    "诊断": "--诊断 输出 JSON 两态：正常 {\"ok\": true, \"消息\": \"\"}；异常含 \"码\": \"E013\""
+  },
+  "隔离约束": [
+    "不得 use/mod/include 内核源码，不得 pyo3/cpython 直连",
+    "可执行代码内不得出现冻结快照路径或冻结字样",
+    "不得出现 unsafe 块",
+    "不得写死盘符绝对路径",
+    "capabilities 目录零能力声明（不授予 fs/shell 等插件权限面）"
+  ],
+  "前端面": {
+    "锚点": [
+      "btnCheck",
+      "btnClear",
+      "btnRun",
+      "btnSample",
+      "code",
+      "envPy",
+      "envZhc",
+      "out",
+      "status"
+    ],
+    "command绑定": [
+      "zhc_check",
+      "zhc_env",
+      "zhc_run"
+    ],
+    "运行前检查": "window.__TAURI__.core.invoke 缺失即提示须用 cargo build 产物启动"
+  },
+  "反射时刻": "2026-11-13 10:11:33"
+}

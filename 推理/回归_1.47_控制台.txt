@@ -1,0 +1,13 @@
+真机验证_运行段序_1.45.py                rc=0  ['RESULT: ALL_PASS']
+---- 机器冷却 12.0s ----
+真机验证_备路清序_1.46.py                rc=0  ['RESULT: ALL_PASS']
+---- 机器冷却 12.0s ----
+真机验证_运行接续.py                     rc=0  []
+---- 机器冷却 12.0s ----
+真机验证_预热抽帧.py                     rc=0  []
+---- 机器冷却 12.0s ----
+真机验证_抽帧自适应.py                    rc=0  []
+---- 机器冷却 12.0s ----
+真机验证_争抢自适应.py                    rc=0  []
+LOG: C:\Users\15266\AppData\Roaming\Tencent\Marvis\User\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\workspace\conv_218a0423cfa14b1eb65ee3c1af82487f\output\zhc\推理\回归_老脚本_1.47_日志.txt
+==== 1.47 老脚本回归：6/6 守住 ====

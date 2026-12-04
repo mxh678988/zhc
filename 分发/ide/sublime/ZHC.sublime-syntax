@@ -1,0 +1,54 @@
+%YAML 1.2
+---
+name: ZHC
+file_extensions:
+  - zc
+scope: source.zhc
+contexts:
+  main:
+    - include: comments
+    - include: strings
+    - include: keywords
+    - include: numbers
+    - include: functions
+  comments:
+    - match: '#.*$'
+      scope: comment.line.number-sign.zhc
+  strings:
+    - match: '"'
+      scope: punctuation.definition.string.begin.zhc
+      push:
+        - meta_scope: string.quoted.double.zhc
+        - match: '\\.'
+          scope: constant.character.escape.zhc
+        - match: '"'
+          scope: punctuation.definition.string.end.zhc
+          pop: true
+  keywords:
+    - match: '(?:否则如果|否则|如果|结束|则)'
+      scope: keyword.control.branch.zhc
+    - match: '(?:循环|遍历|记作|当|从|到|步)'
+      scope: keyword.control.loop.zhc
+    - match: '(?:定义|函数|返回|接受|外部|设|为)'
+      scope: keyword.control.decl.zhc
+    - match: '(?:输出|输入)'
+      scope: keyword.control.io.zhc
+    - match: '(?:且|或|非)'
+      scope: keyword.operator.logical.zhc
+    - match: '(?:位异或|位与|位或|左移|右移|取反)'
+      scope: keyword.operator.bitwise.zhc
+    - match: '(?:无符号|任意值|整数|浮点|文本|逻辑|字节|指针|记录|列表|表|空)'
+      scope: storage.type.zhc
+    - match: '(?:真|假)'
+      scope: constant.language.zhc
+  numbers:
+    - match: '\b\d+\.\d+\b'
+      scope: constant.numeric.float.zhc
+    - match: '\b\d+\b'
+      scope: constant.numeric.integer.zhc
+  functions:
+    - match: '([\p{Han}A-Za-z_][\p{Han}A-Za-z0-9_]*)(?=\s*\()'
+      captures:
+        1: entity.name.function.zhc
+    - match: '(<=|>=|==|!=|[+\-*/%<>])'
+      scope: keyword.operator.arithmetic.zhc

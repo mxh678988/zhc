@@ -1,0 +1,70 @@
+{
+ "冻结项": "ZHC-LANG-1.3",
+ "冻结对象": "编译器契约（语法集 / 内置函数签名表 / 错误结构 / CLI 含新增 --target / 第4级桥与产物能力 / 智能体协议面 / 新增 ⑦第二目标 wasm32-wasip1）。不冻结编译器与桥、服务端的实现本体",
+ "冻结时刻": "2026-11-11 08:23:39",
+ "契约版本": "1.9",
+ "契约族版本": "1.3",
+ "只增不改": true,
+ "前序冻结": "ZHC-LANG-1.2（契约版本 1.8，快照 推理\\冻结\\ZHC-LANG-1.2，仍有效，本版为其超集）",
+ "快照目录": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\推理\\冻结\\ZHC-LANG-1.3",
+ "契约件": {
+  "契约_1.3.json": {
+   "字节": 55344,
+   "行数": 1699,
+   "SHA256": "e825d98e8f6080c497e7cfaf7a8b041f7caccdd55247a2b6c52b229999991942",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.3.json"
+  },
+  "契约_1.3.md": {
+   "字节": 6468,
+   "行数": 100,
+   "SHA256": "f94f2639ca14ed02fada3a48417558ac532423bad8fbe952c2b572f530c96f4b",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\方案\\契约_1.3.md"
+  },
+  "zhc_基线_1.9.py": {
+   "字节": 154617,
+   "行数": 3894,
+   "SHA256": "471f11d53855164d621ea7fac6e798511c3e27f63aeb78025b39bf820ea64cb5",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\zhc.py"
+  },
+  "门禁_4.3_报告.json": {
+   "字节": 31434,
+   "行数": 868,
+   "SHA256": "992a6d8370eba35007b59c45f06a14c83dd64f84cef4a4062a1b83b5ff705417",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_4.3_报告.json"
+  },
+  "门禁_AB全量_契约1.1_报告.json": {
+   "字节": 3541,
+   "行数": 153,
+   "SHA256": "e89b40d93815c2cca86e1c74b9616e03ab04ea3f55d7c3642216af738fb6f7a0",
+   "来源": "C:\\Users\\15266\\AppData\\Roaming\\Tencent\\Marvis\\User\\oAN1i2Rl9l9-Oz2ndrGkoT6RNZhw\\workspace\\conv_218a0423cfa14b1eb65ee3c1af82487f\\output\\zhc\\门禁证据\\第4级\\门禁_AB全量_契约1.1_报告.json"
+  }
+ },
+ "验收": {
+  "门禁_4.3": {
+   "项数": 114,
+   "通过": 114,
+   "失败": 0,
+   "跳过": 0,
+   "退出码": 0,
+   "耗时秒": 268.5,
+   "复跑": "入台账后复跑一次，PASS 114 / FAIL 0，EXIT=0；C1 4.1 41/41、C2 4.2 全绿、C3 AB 零退化、C4 自检 9/9"
+  },
+  "全量zc_A_B": {
+   "用例数": 2015,
+   "退化": 0,
+   "增量": 40
+  },
+  "架构自检": {
+   "项数": 9,
+   "通过": 9,
+   "失败": 0
+  },
+  "契约面_只增": {
+   "1.0/1.1/1.2条目原样存在": true,
+   "新增项": 5,
+   "被删改": 0
+  }
+ },
+ "指纹口径": "条目 SHA256 取『契约主件 契约_1.3.json』；快照(冻结档案.json) 走 快照SHA256、配套件各件走自身 SHA256 逐件核验。",
+ "状态": "已冻结"
+}

@@ -1,0 +1,15 @@
+--- a/zhc.py
++++ b/zhc.py
+@@ Lexer.lex_word
+             matched = None
+             for kw in KEYWORDS_SORTED:
+                 if s.startswith(kw, self.i):
+-                    matched = kw
+-                    break
++                    # 词边界检查：关键字后面若还黏着标识符字符，说明这是更长的标识符，
++                    # 不能按关键字切分。例：「当前」≠「当」+「前」，「文本A」≠「文本」+「A」。
++                    j = self.i + len(kw)
++                    if j < n and is_word_char(s[j]):
++                        break
++                    matched = kw
++                    break

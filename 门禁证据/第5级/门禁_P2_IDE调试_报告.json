@@ -1,0 +1,244 @@
+{
+ "工具": "zhc P2 IDE 调试接入门禁",
+ "版本": "1.0",
+ "结论": "PASS",
+ "通过": 32,
+ "总数": 32,
+ "耗时秒": 12.1,
+ "扩展目录": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode",
+ "vsix": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode\\zhc-chinese-language-0.2.9.vsix",
+ "期望版本": "0.2.9",
+ "会话明细": {
+  "顺序": [
+   "initialize",
+   "launch",
+   "setBreakpoints",
+   "configurationDone"
+  ],
+  "栈帧": {
+   "id": 1,
+   "name": "main",
+   "line": 3,
+   "column": 1,
+   "source": {
+    "name": "s1_整数.zc",
+    "path": "D:\\DevEnv\\zhc\\验证\\第5级\\样本_P2_DAP\\s1_整数.zc"
+   }
+  },
+  "变量": [
+   {
+    "name": "甲",
+    "value": "21",
+    "type": "i",
+    "variablesReference": 0
+   },
+   {
+    "name": "乙",
+    "value": "2",
+    "type": "i",
+    "variablesReference": 0
+   },
+   {
+    "name": "丙",
+    "value": "42",
+    "type": "i",
+    "variablesReference": 0
+   }
+  ],
+  "单步行": 4
+ },
+ "明细": [
+  {
+   "组": "A",
+   "名称": "package.json 可解析",
+   "通过": true,
+   "说明": "5997 字节"
+  },
+  {
+   "组": "A",
+   "名称": "扩展版本",
+   "通过": true,
+   "说明": "version=0.2.9（期望 0.2.9）"
+  },
+  {
+   "组": "B",
+   "名称": "debuggers 声明 1 项",
+   "通过": true,
+   "说明": "共 1 项"
+  },
+  {
+   "组": "B",
+   "名称": "type/label 合法",
+   "通过": true,
+   "说明": "type=zhc label=ZHC 中文调试"
+  },
+  {
+   "组": "B",
+   "名称": "languages 含 zhc",
+   "通过": true,
+   "说明": "['zhc']"
+  },
+  {
+   "组": "B",
+   "名称": "launch.required 含 source",
+   "通过": true,
+   "说明": "properties=['source', 'cwd']"
+  },
+  {
+   "组": "B",
+   "名称": "launch 参数含 source/cwd",
+   "通过": true,
+   "说明": "source 默认 ${file}"
+  },
+  {
+   "组": "B",
+   "名称": "初始配置可用",
+   "通过": true,
+   "说明": "name=ZHC：调试当前文件 source=${file}"
+  },
+  {
+   "组": "B",
+   "名称": "配置片段 body 合法",
+   "通过": true,
+   "说明": "snippets=1"
+  },
+  {
+   "组": "C",
+   "名称": "activationEvents 覆盖调试",
+   "通过": true,
+   "说明": "共 9 项"
+  },
+  {
+   "组": "C",
+   "名称": "配置项 zhc.dapPath",
+   "通过": true,
+   "说明": "设置项共 6 个"
+  },
+  {
+   "组": "D",
+   "名称": "node --check 通过",
+   "通过": true,
+   "说明": ""
+  },
+  {
+   "组": "D",
+   "名称": "工厂已注册",
+   "通过": true,
+   "说明": "解析函数 resolveDapAdapter=True"
+  },
+  {
+   "组": "D",
+   "名称": "配置提供者已注册",
+   "通过": true,
+   "说明": "resolveDebugConfiguration=True"
+  },
+  {
+   "组": "D",
+   "名称": "适配器候选路径含 zhc-dap",
+   "通过": true,
+   "说明": "候选目录已内置"
+  },
+  {
+   "组": "D",
+   "名称": "ZHC_HOME 透传",
+   "通过": true,
+   "说明": "调试构建可定位内核"
+  },
+  {
+   "组": "E",
+   "名称": "随包适配器与源件逐字节一致",
+   "通过": true,
+   "说明": "81b58fcb2f099176 vs 81b58fcb2f099176"
+  },
+  {
+   "组": "F",
+   "名称": "vsix 存在",
+   "通过": true,
+   "说明": "95264 字节"
+  },
+  {
+   "组": "F",
+   "名称": "vsix 内含随包适配器",
+   "通过": true,
+   "说明": "共 17 条目"
+  },
+  {
+   "组": "F",
+   "名称": "vsix 内含扩展脚本",
+   "通过": true,
+   "说明": "package.json：True"
+  },
+  {
+   "组": "F",
+   "名称": "vsix 无备份/缓存残留",
+   "通过": true,
+   "说明": "命中 []"
+  },
+  {
+   "组": "G",
+   "名称": "launch 先于 setBreakpoints",
+   "通过": true,
+   "说明": "setBreakpoints 应答断点数 1"
+  },
+  {
+   "组": "G",
+   "名称": "断点命中",
+   "通过": true,
+   "说明": "reason=breakpoint"
+  },
+  {
+   "组": "G",
+   "名称": "栈帧行号为中文源码行",
+   "通过": true,
+   "说明": "line=3 期望 3"
+  },
+  {
+   "组": "G",
+   "名称": "栈帧 source 指回中文源码",
+   "通过": true,
+   "说明": "D:\\DevEnv\\zhc\\验证\\第5级\\样本_P2_DAP\\s1_整数.zc"
+  },
+  {
+   "组": "G",
+   "名称": "变量面板含中文变量名",
+   "通过": true,
+   "说明": "变量 3 个，如 [('甲', '21'), ('乙', '2'), ('丙', '42')]"
+  },
+  {
+   "组": "G",
+   "名称": "单步严格前进",
+   "通过": true,
+   "说明": "第 3 行 → 第 4 行"
+  },
+  {
+   "组": "G",
+   "名称": "continue 到结束",
+   "通过": true,
+   "说明": "收到 terminated"
+  },
+  {
+   "组": "H",
+   "名称": "README 记录调试用法",
+   "通过": true,
+   "说明": "README 16216 字节"
+  },
+  {
+   "组": "H",
+   "名称": "README 记录 zhc.dapPath",
+   "通过": true,
+   "说明": "设置项表已含适配器路径"
+  },
+  {
+   "组": "H",
+   "名称": "CHANGELOG 记录 0.2.9",
+   "通过": true,
+   "说明": "CHANGELOG 5989 字节"
+  },
+  {
+   "组": "H",
+   "名称": "安装指引指向当前包",
+   "通过": true,
+   "说明": "安装命令版本已对齐"
+  }
+ ]
+}
