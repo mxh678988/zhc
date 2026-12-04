@@ -1,0 +1,39 @@
+version: 2
+# 依赖更新策略：
+# - 仅对活动工程 桌面壳/ 做 cargo 更新（Tauri 2 桌面壳，Windows 发布主链路）
+# - 推理/冻结/ 下的 ZHC-STUDIO-1.0、1.1 为冻结存档版本，按产品策略固化为不可回退，
+#   故不纳入自动更新，避免 Dependabot 反复尝试破坏冻结构建
+# - github-actions 生态统一跟踪，配合 SHA pinning 强制策略
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/桌面壳"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "依赖"
+    labels:
+      - "dependencies"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:30"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "CI依赖"
+    labels:
+      - "dependencies"
