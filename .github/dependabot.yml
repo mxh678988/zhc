@@ -37,3 +37,9 @@ updates:
       prefix: "CI依赖"
     labels:
       - "dependencies"
+    # 稳定优先：action 已强制 SHA pin，tag 被劫持的风险已消除；
+    # 大版本升级会改变运行时与默认行为，故不自动跟进，仅收 patch/minor。
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
