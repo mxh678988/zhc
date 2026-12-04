@@ -37,30 +37,29 @@ jobs:
           git log -1 --pretty=format:"%H%n%an <%ae>%n%ad%n%s"
 
       - name: 敏感文件与密钥扫描
-        shell: pwsh
+        shell: bash
         run: |
-          $PSNativeCommandUseErrorActionPreference = $false
+          set -uo pipefail
           git config core.quotepath false
-          $fail = @()
 
-          $paths = @(git --no-pager log --all --name-only --pretty=format: 2>$null | Where-Object { $_ })
-          $bad = @($paths | Sort-Object -Unique | Where-Object {
-            $_ -match '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$' -or
-            $_ -match '\.(key|pem|pfx|p12|jks|keystore)$' -or
-            $_ -match '(^|/)id_(rsa|dsa|ecdsa|ed25519)$'
-          })
-          if ($bad.Count -gt 0) { $fail += "历史或工作区存在敏感文件：" + ($bad -join ', ') }
-
-          $pat = '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}'
-          $revs = @(git --no-pager rev-list --all 2>$null)
-          $hit = @(git --no-pager grep -I -l -E -e $pat -- $revs 2>$null | Select-Object -First 10)
-          if ($hit.Count -gt 0) { $fail += "历史内容命中密钥特征：" + ($hit -join '; ') }
-
-          if ($fail.Count -gt 0) {
-            foreach ($f in $fail) { Write-Host "::error::$f" }
+          bad=$(git --no-pager log --all --name-only --pretty=format: \
+            | grep -E '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$' \
+            | sort -u || true)
+          if [ -n "$bad" ]; then
+            echo "::error::历史或工作区存在敏感文件：$(echo "$bad" | tr '\n' ' ')"
             exit 1
-          }
-          Write-Host "敏感文件与密钥扫描通过：全历史 $($revs.Count) 个提交、$($paths.Count) 个路径条目，无敏感路径、无密钥特征"
+          fi
+
+          revs=$(git --no-pager rev-list --all)
+          hit=$(git --no-pager grep -I -l -E \
+            -e '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}' \
+            -- $revs 2>/dev/null | head -10 || true)
+          if [ -n "$hit" ]; then
+            echo "::error::历史内容命中密钥特征：$(echo "$hit" | tr '\n' ';')"
+            exit 1
+          fi
+
+          echo "敏感文件与密钥扫描通过：全历史 $(echo "$revs" | wc -l) 个提交、无敏感路径、无密钥特征"
 
       - name: 运行架构自检
         shell: pwsh
