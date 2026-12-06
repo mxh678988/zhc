@@ -59,7 +59,18 @@ jobs:
             exit 1
           fi
 
-          echo "敏感文件与密钥扫描通过：全历史 $(echo "$revs" | wc -l) 个提交、无敏感路径、无密钥特征"
+          # 内容层兜底：路径规则是黑名单，改名或换后缀即可绕过（2026-12-06 实证
+          # 6 类变体全部放行）。此处按数据形状识别：授权文件必含「口径 ZHC-LIC-*」，
+          # 分发台账必含「载荷」字段。限定 .json/.jsonl，避免误伤源码中的同名字面量。
+          shape=$(git --no-pager grep -I -l -E \
+            -e '"口径"[[:space:]]*:[[:space:]]*"ZHC-LIC-|"载荷"[[:space:]]*:[[:space:]]*' \
+            -- '*.json' '*.jsonl' $revs 2>/dev/null | head -10 || true)
+          if [ -n "$shape" ]; then
+            echo "::error::历史内容命中授权/台账结构特征（疑似改名规避）：$(echo "$shape" | tr '\n' ';')"
+            exit 1
+          fi
+
+          echo "敏感文件与密钥扫描通过：全历史 $(echo "$revs" | wc -l) 个提交、无敏感路径、无密钥特征、无发行态数据结构特征"
 
       - name: 运行架构自检
         shell: pwsh
