@@ -153,9 +153,21 @@ git refguard --dry-run                       # 等价封装（alias 由 githooks
 ### Agent 沙箱内的安全同步方式
 
 `git fetch` 本身仍可用（写 `FETCH_HEAD` 平面文件成功），失败点只在"新建 refs 子目录"。
-沙箱内需要更新跟踪引用时，走 `sync-origin-ref-v2.ps1`：`ls-remote` 取远端权威值 →
-`git fetch --quiet origin <branch>` 预热 → 以 .NET 直写 loose ref 单文件（不建目录）→
-`git rev-parse` 读回校验。实测（2026-12-06）：authority=`292c2370`，落盘后 `git rev-parse
-origin/main` 读回一致，`origin/main...HEAD` 差异 0/0，新会话复核文件仍在。
+正本工具：`githooks/sync-origin-ref.ps1`（已入库，随仓库版本管理）。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File githooks/sync-origin-ref.ps1
+git refsync     # 等价封装（alias 由 githooks/install.ps1 配置）
+```
+
+`-Repo` 省略时自动取脚本所在仓库，因此克隆到任意路径均可直接用；需要覆盖其他远端/分支时
+传 `-Remote backup -Branches main`。内部四步：`ls-remote` 取远端权威值 → `git fetch --quiet
+<remote> <branch>` 预热 `FETCH_HEAD` → 以 .NET 直写 loose ref 单文件（不建目录、不经 git 的
+ref 创建路径）→ `git rev-parse` 读回校验。读不到权威值即不写，复跑幂等。
+
+实测（2026-12-06）：PR #6 合并后 `git fetch` 回显 `8f31b17..3f4ec39 main -> origin/main`，
+但 `git rev-parse origin/main` 仍为 `8f31b17`、松散 ref 文件不存在、`packed-refs` 陈旧——
+缺陷在 PR 合并路径上照样复现；跑本脚本后 `origin/main` = `3f4ec39`，`main...origin/main`
+差异 0/0。
 
 *（内容由AI生成，仅供参考）*

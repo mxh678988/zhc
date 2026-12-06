@@ -61,6 +61,19 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host '[WARN] 配置 alias.refguard 失败，可直接用 python 方案/工具/git_ref_guard.py'
 }
 
+# 4b) 沙箱内同步远端跟踪引用：git fetch 写 refs 子目录会静默失败，改走正本脚本
+$syncScript = Join-Path $hooksDir 'sync-origin-ref.ps1'
+if (Test-Path $syncScript) {
+    git -C $root config alias.refsync "!powershell -ExecutionPolicy Bypass -File 'githooks/sync-origin-ref.ps1'"
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host '[OK] 已配置 git refsync（沙箱内等价的 origin/main 修正）'
+    } else {
+        Write-Host '[WARN] 配置 alias.refsync 失败，可直接用 powershell -File githooks/sync-origin-ref.ps1'
+    }
+} else {
+    Write-Host '[WARN] 缺少 githooks/sync-origin-ref.ps1，跳过 refsync 别名'
+}
+
 # 5) 清理 .git/hooks 下的同名旧副本，避免两处漂移
 $legacy = Join-Path $root '.git/hooks'
 foreach ($h in @('pre-commit', 'pre-push')) {
