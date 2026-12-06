@@ -170,4 +170,29 @@ ref 创建路径）→ `git rev-parse` 读回校验。读不到权威值即不�
 缺陷在 PR 合并路径上照样复现；跑本脚本后 `origin/main` = `3f4ec39`，`main...origin/main`
 差异 0/0。
 
+### 合并 / 检出后必检（门禁文件会被静默删除）
+
+2026-12-06 实测：`gh pr merge --delete-branch` 期间的工作区更新会把 `githooks/pre-commit`、
+`githooks/pre-push` 从工作区删掉（`git status --porcelain` 报两处 `D`），而 `core.hooksPath`
+仍指向 `githooks`。此时两道本地门禁**静默失效**，status 看上去只是"多了两个删除"，极易漏过。
+
+合并 PR、切换分支、检出后一律按序核查：
+
+```powershell
+git status --porcelain                                   # 不应出现 githooks/ 下的 D
+git checkout -- githooks/pre-commit githooks/pre-push    # 出现即恢复
+powershell -ExecutionPolicy Bypass -File githooks/install.ps1   # 重建 hooksPath 与别名
+git refsync                                              # 校正 origin/main
+```
+
+确认恢复是否忠实，比对工作区与 `HEAD` 的 blob（两边应逐件同值）：
+
+```powershell
+git hash-object githooks/pre-commit githooks/pre-push
+git rev-parse HEAD:githooks/pre-commit HEAD:githooks/pre-push
+```
+
+想快速确认门禁是否真在跑：`git commit --allow-empty -m "tmp"`，有 `[pre-commit] ...` 输出即在位，
+随后 `git reset --hard <原 HEAD>` 回退（勿推送该空提交）。
+
 *（内容由AI生成，仅供参考）*
