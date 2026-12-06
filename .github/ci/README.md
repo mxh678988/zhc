@@ -18,7 +18,7 @@ AIGC:
 | 层 | 位置 | 触发 | 覆盖 |
 | --- | --- | --- | --- |
 | 第一道 | `githooks/pre-commit`（经 `core.hooksPath` 生效） | 每次 `git commit` | 全量 15 项架构自检 |
-| 第二道 | `githooks/pre-push`（经 `core.hooksPath` 生效） | 每次 `git push` | 全量 15 项 + 单 blob >50MB 拦截 |
+| 第二道 | `githooks/pre-push`（经 `core.hooksPath` 生效） | 每次 `git push` | 全量 15 项 + 单 blob >50MB 拦截 + 待推送提交敏感数据三层扫描 |
 | 第三道 | `.github/workflows/arch-selfcheck.yml` | push/PR 到 `main`、手动 | CI 可验证子集 11 项 |
 
 前两道属本地、可被 `--no-verify` 绕过；第三道在 GitHub 侧独立执行，用于兜住绕过本地钩子的推送。

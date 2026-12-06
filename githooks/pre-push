@@ -3,7 +3,9 @@
 # 第二道防线：提交已过 pre-commit，但推送前仍需复验，防止
 #   (1) 用 --no-verify 提交进来的坏状态被推上远端；
 #   (2) 单体大文件（>50MB）进入历史触发 GitHub 硬限制 / 仓库膨胀。
-#     GitHub 单文件硬限 100MB，此处提前在 50MB 拦截留余量。
+#     GitHub 单文件硬限 100MB，此处提前在 50MB 拦截留余量；
+#   (3) 敏感数据被 --no-verify 提交后推上远端。CI 是事后审计，且
+#     enforce_admins=false 时可豁免，故把三层规则前移到推送前硬拦截。
 # 历史：原先只存在于 .git/hooks/ 下，不入库 → 新克隆/换机后门禁静默消失。
 #       现改由本目录入库管理，安装见 githooks/install.ps1。
 # 绕过：git push --no-verify（仅限确认门禁已人工跑过且大文件已确认必要时使用）
@@ -51,6 +53,31 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         echo "[pre-push] 以下文件超过 50MB，推送被拒绝（$local_ref）："
         echo "$big"
         echo "[pre-push] 请移出版本库或改用归档方案；确需推送请用 git push --no-verify。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+
+    # --- 防线 2-3：待推送内容敏感数据扫描（与 pre-commit / CI 三层同源） ---
+    revs=$(git --no-pager rev-list "$range" 2>/dev/null)
+    [ -z "$revs" ] && continue
+
+    sens_path=$(git -c core.quotepath=false --no-pager log --name-only --pretty=format: $revs 2>/dev/null \
+        | grep -E '(^|/)([^/]*授权\.json[^/]*|[^/]*私钥[^/]*|[^/]*分发台账[^/]*)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$' \
+        | sort -u || true)
+    sens_key=$(git --no-pager grep -I -l -E \
+        -e '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}' \
+        -- $revs 2>/dev/null | head -10 || true)
+    sens_shape=$(git --no-pager grep -I -l -E \
+        -e '"口径"[[:space:]]*:[[:space:]]*"ZHC-LIC-|"载荷"[[:space:]]*:[[:space:]]*' \
+        -- '*.json' '*.jsonl' $revs 2>/dev/null | head -10 || true)
+
+    if [ -n "$sens_path" ] || [ -n "$sens_key" ] || [ -n "$sens_shape" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 待推送提交命中敏感数据规则，推送被拒绝（$local_ref）："
+        [ -n "$sens_path" ] && echo "  敏感路径：" && echo "$sens_path"
+        [ -n "$sens_key" ] && echo "  密钥特征：" && echo "$sens_key"
+        [ -n "$sens_shape" ] && echo "  授权/台账结构特征（疑似改名规避）：" && echo "$sens_shape"
+        echo "[pre-push] 请先修正再推；确认无误可用 git push --no-verify（需人工留痕）。"
         echo "----------------------------------------------------------"
         status=1
     fi
