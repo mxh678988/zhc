@@ -115,10 +115,15 @@ gh run view <run-id> --log | Select-String "合计|总体"
 而 `git ls-remote` 一切正常。已排除 ACL、reftable、refspec、仓库损坏、8.3 短名等因素；
 单层 ref（`refs/heads/main`）写入正常，仅"需新建子目录"的 ref 失败。
 
-修复方式：`方案/工具/git_ref_guard.py` 绕开 `update-ref`，直接增量维护
-`.git/packed-refs`（git 官方引用存储，读取优先级与松散 ref 等价），不建目录、不改
-配置、不碰远端。安全设计：先以 `ls-remote` 取远端真值（唯一可信来源）→ 一致即一个
-字节都不写 → 写前备份 `packed-refs.bak.<时间戳>` → 原子替换 → 写后自校验 → 备份自收敛。
+修复有两条路，**正本是 `githooks/sync-origin-ref.ps1`**（见本章末「Agent 沙箱内的安全
+同步方式」）：以 .NET 直写 loose ref 单文件，走 git 自身读引用的路径，链路最短、无解释
+层歧义。
+
+`方案/工具/git_ref_guard.py` 是兜底（跨平台、可批量多远端）：绕开 `update-ref`，直接增量
+维护`.git/packed-refs`（git 官方引用存储，读取优先级低于松散 ref，两者并存时以松散 ref
+为准），不建目录、不改配置、不碰远端。安全设计：先以 `ls-remote` 取远端真值（唯一可信
+来源）→ 一致即一个字节都不写 → 写前备份 `packed-refs.bak.<时间戳>` → 原子替换 → 写后自
+校验 → 备份自收敛。
 
 ```powershell
 python 方案\工具\git_ref_guard.py            # 全远端 + main
@@ -132,8 +137,9 @@ git refguard --dry-run                       # 等价封装（alias 由 githooks
 实测（2026-12-04）：`origin/main`、`backup/main` 均恢复为 `b9c3da0`，`git status -sb`
 不再报 `[gone]`，`git fetch --prune origin` 后引用保持，复跑幂等（PASS）。
 
-**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此缺陷：在 Agent 沙箱会话内实测
-（2026-12-04，D 盘仓库）会被清空 `.git` 结构，属不可逆破坏。修复只走 packed-refs 增量改写。
+**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此问题：在 Agent 沙箱会话内实测
+（2026-12-04，D 盘仓库）会被清空 `.git` 结构，属不可逆破坏。修复只走上面两条路（直写
+松散 ref / packed-refs 增量改写）。
 
 ### 根因定性（2026-12-06）
 
