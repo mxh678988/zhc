@@ -33,3 +33,9 @@ githooks/pre-push    text eol=lf
 *.webp               binary
 *.woff               binary
 *.woff2              binary
+
+# 例外：推理/真机验证_*.py 当初以 CRLF 入库，若按上面的 `*.py text eol=lf` 归一，
+# 工作区与 blob 字节相同却会永久显示 modified，且 git add -A 会静默把它们重写为 LF，
+# 冲击冻结证据指纹。此处按"原字节、不做换行转换"处理。
+# 注意：gitattributes 后出现者优先，本段必须位于 `*.py text eol=lf` 之后。
+推理/真机验证_*.py  -text
