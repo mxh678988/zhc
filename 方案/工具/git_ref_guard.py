@@ -2,16 +2,23 @@
 # -*- coding: utf-8 -*-
 """ZHC 远程跟踪引用守卫（本仓库正本）
 
-背景（本机环境缺陷）
---------------------
-本机 git 2.56.0.windows.2 在非系统卷（D:/E:）上存在缺陷：需要为 ref 新建子目录
-层级时（如 refs/remotes/origin/main），git 静默返回 0 但不落盘。实证表现：
+背景（现象与根因定性）
+----------------------
+在 AI Agent 沙箱会话内操作本仓库时，需要为 ref 新建子目录层级（如
+refs/remotes/origin/main）会静默返回 0 但不落盘。实证表现：
 `git fetch origin -v` 打印 `* [new branch] main -> origin/main`、rc=0，
 但 `.git/refs/remotes/origin/` 目录随后为空、`.git/packed-refs` 也无记录，
 于是 `git status -sb` 长期显示 `## main...origin/main [gone]`，
 `git rev-parse origin/main` 报 ambiguous argument；而 `git ls-remote` 一切正常。
-已排除 ACL、reftable 后端、fetch refspec、仓库损坏、8.3 短名等因素；
-单层 ref（refs/heads/main）写入正常，仅“需新建子目录”的 ref 失败。
+
+根因（2026-12-06 定性）：不在 git、不在仓库、不在权限，而在 AI Agent 沙箱的
+文件系统虚拟化层（过滤驱动 wcifs / bindflt / luafv），其 overlay 把新建目录
+的写入整体丢弃，退出码仍为 0。决定性证据：`refs/heads/guardx/.keep` 看守文件
+在 `git update-ref refs/heads/guardx/y` 后连同目录一起消失。已排除 git 版本缺陷、
+ACL、reftable 后端、fetch refspec、仓库损坏、8.3 短名等因素；单层 ref
+（refs/heads/main）写入正常，仅“需新建子目录”的 ref 失败。
+完整判定依据见 .github/ci/README.md「根因定性（2026-12-06）」。
+用户本人直接在 cmd / PowerShell / GitHub Desktop 操作不在该沙箱内，不受影响。
 
 因此本脚本不走 `git update-ref`（同样会被静默吞掉），而是直接维护
 `.git/packed-refs` 文本：packed-refs 是 git 官方支持的引用存储文件，
@@ -44,10 +51,11 @@
 
 退出码：0 = 全部目标跟踪引用有效；1 = 需要人工介入。
 
-禁止事项（本机 D 盘仓库）
-------------------------
-不要用 `git gc` / `git repack` / `git prune` 去“修”这个缺陷：实测会清空 .git
-结构，属不可逆破坏。修复只走 packed-refs 增量改写。
+禁止事项（Agent 沙箱会话内）
+----------------------------
+不要用 `git gc` / `git repack` / `git prune` 去“修”此现象：在 Agent 沙箱会话内
+实测会清空 .git 结构，属不可逆破坏。修复只走 packed-refs 增量改写，或改用
+`githooks/sync-origin-ref.ps1`（先 ls-remote 取真值，再落 loose ref 单文件）。
 """
 
 from __future__ import annotations
@@ -230,7 +238,7 @@ def fix_one(repo: Path, remote: str, branch: str, dry_run: bool, keep: int) -> t
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="维护远程跟踪引用（绕开本机 git 写多级 ref 缺陷）")
+    ap = argparse.ArgumentParser(description="维护远程跟踪引用（绕开沙箱多级 ref 写入静默丢失）")
     ap.add_argument("--repo", default="", help="仓库路径，缺省从当前目录向上查找")
     ap.add_argument("--remote", action="append", default=None,
                     help="远端名，可重复；缺省为全部远端")
