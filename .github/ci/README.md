@@ -105,8 +105,10 @@ gh run view <run-id> --log | Select-String "合计|总体"
 
 ## 远端跟踪引用守卫（修复：`origin/main` 静默丢失导致 status 长期显示 `[gone]`）
 
-本机 git 2.56.0.windows.2 在非系统卷上存在缺陷：需要为 ref 新建子目录层级时
-（如 `refs/remotes/origin/main`），`git fetch` / `git update-ref` 一律返回 0 却不落盘。
+需要为 ref 新建子目录层级时（如 `refs/remotes/origin/main`），`git fetch` /
+`git update-ref` 一律返回 0 却不落盘。**根因已于 2026-12-06 定性为 AI Agent 沙箱的
+文件系统虚拟化层（过滤驱动 `wcifs` / `bindflt` / `luafv`），不是 git 版本缺陷、不是
+仓库损坏、也不是 ACL 问题**——详见本章末「根因定性」。
 实证：`git fetch origin -v` 打印 `* [new branch] main -> origin/main`，随后
 `.git/refs/remotes/origin/` 为空、`packed-refs` 也无记录，于是 `git status -sb` 长期
 显示 `## main...origin/main [gone]`、`git rev-parse origin/main` 报 ambiguous argument，
@@ -130,6 +132,30 @@ git refguard --dry-run                       # 等价封装（alias 由 githooks
 实测（2026-12-04）：`origin/main`、`backup/main` 均恢复为 `b9c3da0`，`git status -sb`
 不再报 `[gone]`，`git fetch --prune origin` 后引用保持，复跑幂等（PASS）。
 
-**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此缺陷：本机 D 盘仓库实测会被
-清空 `.git` 结构，属不可逆破坏。修复只走 packed-refs 增量改写。
+**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此缺陷：在 Agent 沙箱会话内实测
+（2026-12-04，D 盘仓库）会被清空 `.git` 结构，属不可逆破坏。修复只走 packed-refs 增量改写。
+
+### 根因定性（2026-12-06）
+
+写入丢失发生在 **AI Agent 进程所在的沙箱**里，与 git、仓库、权限三者均无关。判定依据：
+
+| 证据 | 结论 |
+| --- | --- |
+| 进程祖先链 `powershell ← MarvisAgent.exe ← sandbox_launcher.exe ← Marvis.exe ← explorer.exe`；在册过滤驱动 `wcifs=1`、`bindflt=1`、`luafv=1` | 操作落在文件系统虚拟化 overlay 内，新建目录被整体丢弃，退出码仍为 0 |
+| `refs/heads/guardx/.keep` 看守文件在 `git update-ref refs/heads/guardx/y` 后连同目录一起消失 | git 不会删除非空目录，丢失由 overlay 造成（决定性证据） |
+| 单层 ref（`refs/heads/main`、`refs/custom/aa`）写入正常；同序列 `mkdir → 写 lock → os.replace` 的 Python 复现中目录与文件均保留 | 仅"git 需新建子目录层级"的路径失败，非卷/非权限 |
+| `.git/refs`、`.git/refs/heads` 的 ACL 为 Administrators/SYSTEM(F)、Authenticated Users(M)、Users(RX)；无 reftable（`core.repositoryformatversion=0`） | ACL、reftable 因素排除 |
+| `core.fscache=false`、`core.ignorecase=false`、`windows.appendatomically=true`、`GIT_CONFIG_NOSYSTEM=1`、重定向 HOME 全部无效 | 与 git 配置项无关 |
+
+因此：**用户本人直接在 cmd / PowerShell / GitHub Desktop 里操作不在该沙箱内，不受此缺陷
+影响**；受影响的是 Agent 会话内的 git 写 ref 行为，本仓库的门禁与守卫脚本须按此前提设计。
+
+### Agent 沙箱内的安全同步方式
+
+`git fetch` 本身仍可用（写 `FETCH_HEAD` 平面文件成功），失败点只在"新建 refs 子目录"。
+沙箱内需要更新跟踪引用时，走 `sync-origin-ref-v2.ps1`：`ls-remote` 取远端权威值 →
+`git fetch --quiet origin <branch>` 预热 → 以 .NET 直写 loose ref 单文件（不建目录）→
+`git rev-parse` 读回校验。实测（2026-12-06）：authority=`292c2370`，落盘后 `git rev-parse
+origin/main` 读回一致，`origin/main...HEAD` 差异 0/0，新会话复核文件仍在。
+
 *（内容由AI生成，仅供参考）*
