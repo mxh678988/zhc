@@ -23,6 +23,30 @@ AIGC:
 
 前两道属本地、可被 `--no-verify` 绕过；第三道在 GitHub 侧独立执行，用于兜住绕过本地钩子的推送。
 
+## 管理员不可绕过（enforce_admins）
+
+`main` 的 `enforce_admins` 已于 2026-12-06 置为 `true`。此前为 `false` 时，仓库管理员
+推送即便未满足必需检查也照常放行，远端仅回显 `Bypassed rule violations`——第三道门禁
+实为「事后审计」，拦不住任何人。
+
+置为 `true` 后的效果（已实测）：对 `main` 的直接推送在必需检查 `架构自检（CI 可验证
+子集 11 项）` 缺位时被远端拒绝：
+
+```
+remote: error: GH006: Protected branch update failed for refs/heads/main.
+remote: - Required status check "架构自检（CI 可验证子集 11 项）" is expected.
+! [remote rejected] main -> main (protected branch hook declined)
+```
+
+因此**单人仓库也必须走分支 + PR**：推特性分支 → CI 在分支上跑出该检查 → 合并到 `main`。
+本地两道钩子仍然生效，但不再是唯一屏障。
+
+修改设置时注意一个 API 坑：`PUT /repos/{owner}/{repo}/branches/{main}/protection/enforce_admins`
+子端点在本仓库返回 404（即使 token 具备 `admin` 权限、读端点正常）。可用路径是整体
+`PUT /repos/{owner}/{repo}/branches/main/protection`，回填读到的既有配置并把
+`enforce_admins` 置 `true`；`required_status_checks`、`checks`、`strict` 等字段须原样
+回填，否则会被一并覆盖。
+
 ## 本地门禁正本入库（修复：钩子原不入库导致门禁静默消失）
 
 原先两道钩子只存在于 `.git/hooks/` 下（该目录不入版本库），新克隆或换机后
