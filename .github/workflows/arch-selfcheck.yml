@@ -43,7 +43,7 @@ jobs:
           git config core.quotepath false
 
           bad=$(git --no-pager log --all --name-only --pretty=format: \
-            | grep -E '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$' \
+            | grep -E '(^|/)([^/]*授权\.json[^/]*|[^/]*私钥[^/]*|[^/]*分发台账[^/]*)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$' \
             | sort -u || true)
           if [ -n "$bad" ]; then
             echo "::error::历史或工作区存在敏感文件：$(echo "$bad" | tr '\n' ' ')"

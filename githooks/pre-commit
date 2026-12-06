@@ -12,7 +12,7 @@ cd "$root" || exit 1
 #       安全/分发台账.jsonl（含客户记录）提交进公开仓库，发现后只能靠
 #       改写历史 + GitHub 工单求援清除，代价极高。此处做提交前阻断。
 deny_paths=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null \
-    | grep -E '(^|/)(安全/授权\.json|安全/分发台账\.jsonl|私钥\.txt)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$')
+    | grep -E '(^|/)([^/]*授权\.json[^/]*|[^/]*私钥[^/]*|[^/]*分发台账[^/]*)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$')
 
 if [ -n "$deny_paths" ]; then
     echo "----------------------------------------------------------"
@@ -29,6 +29,21 @@ if [ -n "$deny_secret" ]; then
     echo "----------------------------------------------------------"
     echo "[pre-commit] 暂存内容命中密钥特征（私钥块 / AWS Key / GitHub Token），本次提交被拒绝："
     echo "$deny_secret" | sed 's/^/  - /'
+    echo "----------------------------------------------------------"
+    exit 1
+fi
+
+# ── 内容级兜底（防改名/换后缀绕过）──────────────────────────────
+# 路径规则可被刻意改名规避，故对暂存内容做特征识别：授权文件必含
+# 「口径 ZHC-LIC-*」，分发台账必含「载荷」字段。
+# 仅扫 .json/.jsonl，避免误伤 安全/授权.py 等源码中的同名字面量。
+deny_shape=$(git grep --cached -l -E '"口径"[[:space:]]*:[[:space:]]*"ZHC-LIC-|"载荷"[[:space:]]*:[[:space:]]*' -- '*.json' '*.jsonl' 2>/dev/null)
+
+if [ -n "$deny_shape" ]; then
+    echo "----------------------------------------------------------"
+    echo "[pre-commit] 暂存内容命中授权/台账结构特征（疑似改名规避），本次提交被拒绝："
+    echo "$deny_shape" | sed 's/^/  - /'
+    echo "[pre-commit] 发行态数据不得进入版本库，请移出并确认 .gitignore 覆盖。"
     echo "----------------------------------------------------------"
     exit 1
 fi
