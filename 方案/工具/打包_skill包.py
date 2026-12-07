@@ -47,6 +47,17 @@ SENSITIVE_EXACT = {"授权.json"}
 SENSITIVE_KEYWORD = ("分发台账",)
 SENSITIVE_PREFIX = ("私钥",)
 
+# 敏感目录内白名单：这些目录里只允许出现显式列出的校验器文件。
+# 背景：文件名黑名单挡不住"换了名字的敏感文件"（如 客户授权_2026.json）。
+# 而 scripts/安全/ 目录本身必须入包（公钥/指纹清单/授权.py 等校验器是分发必需），
+# 不能整目录排除，故对目录内容改为白名单：不在名单内即 FATAL，不静默跳过。
+SENSITIVE_DIR_ALLOW = {
+    "安全": {
+        "公钥.txt", "发行标记.txt", "哨兵.py", "完整性.py",
+        "指纹清单.json", "指纹清单.sig", "授权.py", "水印.py", "签名.py",
+    },
+}
+
 # 期望条目数（防漏件/多件），随版本发布更新
 # 2026-12-07：撤出 scripts/安全/授权.json 与 安全/分发台账.jsonl（敏感文件不入分发，
 # 对应 GitHub 工单 #5105689），条目数由 26/30 下调为 25/29。
@@ -92,7 +103,10 @@ def collect(pkg):
         for n in names:
             full = os.path.join(root, n)
             rel = os.path.relpath(full, base).replace("\\", "/")
-            if is_sensitive(n):
+            allow = SENSITIVE_DIR_ALLOW.get(os.path.basename(root))
+            if allow is not None and n not in allow:
+                dirty.append("[SENSITIVE-DIR] " + rel)
+            elif is_sensitive(n):
                 dirty.append("[SENSITIVE] " + rel)
             elif n.endswith(EXCLUDE_SUFFIX) or n.startswith("."):
                 dirty.append(rel)
@@ -140,6 +154,12 @@ def report(pkg, out, data, files):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         bad = [i.filename for i in z.infolist()
                if i.filename.endswith(EXCLUDE_SUFFIX) or "__pycache__" in i.filename]
+        # 包内二次复核：敏感目录只允许白名单内文件（防 collect 被绕过）
+        for i in z.infolist():
+            par = os.path.basename(os.path.dirname(i.filename))
+            allow = SENSITIVE_DIR_ALLOW.get(par)
+            if allow is not None and os.path.basename(i.filename) not in allow:
+                bad.append(i.filename)
         if bad:
             raise SystemExit("[FATAL] 包内检出禁止项: %s" % bad)
         dt = {i.date_time for i in z.infolist()}
