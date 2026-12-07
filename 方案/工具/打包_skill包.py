@@ -39,8 +39,18 @@ FILE_ATTR = 0o600 << 16
 EXCLUDE_SUFFIX = (".bak", ".pyc", ".pyo", ".DS_Store", ".swp", ".tmp")
 EXCLUDE_DIR = {"__pycache__", ".git", "node_modules", ".idea", ".vscode"}
 
+# 敏感文件黑名单：命中即中止打包（不静默跳过）。
+# 背景：0.2.x 期间 安全/授权.json 与 安全/分发台账.jsonl 曾随整目录复制进入
+# 分发/skill/*/scripts/安全/ 并入库，清理后仍残留于不可达提交（GitHub 工单 #5105689）。
+# 校验器类文件（公钥、指纹清单、哨兵、完整性、授权.py、水印、签名）属分发包必需，不在此列。
+SENSITIVE_EXACT = {"授权.json"}
+SENSITIVE_KEYWORD = ("分发台账",)
+SENSITIVE_PREFIX = ("私钥",)
+
 # 期望条目数（防漏件/多件），随版本发布更新
-EXPECT_COUNT = {"laomeng-zhc": 26, "laomeng-zhc-agent": 30}
+# 2026-12-07：撤出 scripts/安全/授权.json 与 安全/分发台账.jsonl（敏感文件不入分发，
+# 对应 GitHub 工单 #5105689），条目数由 26/30 下调为 25/29。
+EXPECT_COUNT = {"laomeng-zhc": 25, "laomeng-zhc-agent": 29}
 
 
 def sha256_bytes(b):
@@ -53,6 +63,19 @@ def sha256_file(p):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest().upper()
+
+
+def is_sensitive(name):
+    """敏感文件判定：授权.json* / *分发台账* / 私钥*  一律拒绝入包"""
+    if name in SENSITIVE_EXACT:
+        return True
+    if any(name.startswith(e + ".") for e in SENSITIVE_EXACT):
+        return True
+    if any(k in name for k in SENSITIVE_KEYWORD):
+        return True
+    if name.startswith(SENSITIVE_PREFIX):
+        return True
+    return False
 
 
 def collect(pkg):
@@ -69,7 +92,9 @@ def collect(pkg):
         for n in names:
             full = os.path.join(root, n)
             rel = os.path.relpath(full, base).replace("\\", "/")
-            if n.endswith(EXCLUDE_SUFFIX) or n.startswith("."):
+            if is_sensitive(n):
+                dirty.append("[SENSITIVE] " + rel)
+            elif n.endswith(EXCLUDE_SUFFIX) or n.startswith("."):
                 dirty.append(rel)
             else:
                 files.append((rel, full))
