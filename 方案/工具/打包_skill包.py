@@ -43,7 +43,11 @@ EXCLUDE_DIR = {"__pycache__", ".git", "node_modules", ".idea", ".vscode"}
 # 背景：0.2.x 期间 安全/授权.json 与 安全/分发台账.jsonl 曾随整目录复制进入
 # 分发/skill/*/scripts/安全/ 并入库，清理后仍残留于不可达提交（GitHub 工单 #5105689）。
 # 校验器类文件（公钥、指纹清单、哨兵、完整性、授权.py、水印、签名）属分发包必需，不在此列。
-SENSITIVE_EXACT = {"授权.json"}
+# 2026-12-07 口径纠偏：授权.json 亦属「发行必需锚定件」，不得列入黑名单——
+# 实测（1.0.28 试打）移除该件后，包内 zhc.py 启动即 EXIT=3「发行版未通过授权校验」，
+# 分发件直接变砖（目录真源同样拒跑）。其风险为「信息暴露」（客户名/机器码/序号/到期日），
+# 签名私钥从未入库，无法伪造或改绑机器码，故按必需件放行，并在 SENSITIVE_DIR_ALLOW 显式登记。
+SENSITIVE_EXACT = set()
 SENSITIVE_KEYWORD = ("分发台账",)
 SENSITIVE_PREFIX = ("私钥",)
 
@@ -55,13 +59,15 @@ SENSITIVE_DIR_ALLOW = {
     "安全": {
         "公钥.txt", "发行标记.txt", "哨兵.py", "完整性.py",
         "指纹清单.json", "指纹清单.sig", "授权.py", "水印.py", "签名.py",
+        # 发行必需锚定件：发行标记存在时内核强制授权有效，缺失即 EXIT=3
+        "授权.json",
     },
 }
 
 # 期望条目数（防漏件/多件），随版本发布更新
-# 2026-12-07：撤出 scripts/安全/授权.json 与 安全/分发台账.jsonl（敏感文件不入分发，
-# 对应 GitHub 工单 #5105689），条目数由 26/30 下调为 25/29。
-EXPECT_COUNT = {"laomeng-zhc": 25, "laomeng-zhc-agent": 29}
+# 2026-12-07：安全/分发台账.jsonl 仍不入分发（对应 GitHub 工单 #5105689）；
+# 授权.json 经实测确认为发行必需锚定件（缺失即拒跑），保留入包，条目数维持 26/30。
+EXPECT_COUNT = {"laomeng-zhc": 26, "laomeng-zhc-agent": 30}
 
 
 def sha256_bytes(b):
