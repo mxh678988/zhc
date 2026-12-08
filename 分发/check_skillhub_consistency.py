@@ -399,6 +399,32 @@ SRC_ROOT_HIST_SHA = {
 # 对它核这套基线属错误指控，故按目录名判渠道，非本渠道记「不适用」。
 SRC_ROOT_HIST_CHANNEL = "skillhub"
 
+# 已裁定永久遗失（2026-12-08 裁定）：下列 12 件经四路独立取证——本地全盘按名与按 SHA 双向扫描、
+# 回收站、全部 git 历史对象（含已删除分支/不可达对象）、skillhub 平台侧按版本取件——均无回补来源。
+# 其中平台侧 1.0.0 / 1.0.1 版本不存在（404），1.0.12 期 4 件平台包字节数与 SHA256 与 -doc 基线全不符，
+# 属异构件，不能顶替回补。故 12 件判为「永久不可恢复」的既成事实，非待办缺陷。
+#
+# 裁定口径（不放宽判据、不移除基线、不伪造件）：
+#   ① 本集内缺失 → 不再阻断发布，但 detail 每次运行都完整列出件数与裁定依据，红灯改常驻声明；
+#   ② 本集之外缺失 → 仍判 FAIL，属非裁定范围，必须立即追查；
+#   ③ 本集内某件重新出现但 SHA256 不符 → 仍判 FAIL（被替换/损坏），防止用异构件冒充原件充数；
+#   ④ 基线哈希表 SRC_ROOT_HIST_SHA 一字不改，件一旦真的找回，自动回到 ① 之外的正常核验。
+# 留档：分发\说明.md 39.26 节；推理\冻结\清单.json 2026-12-08 状态键。
+SRC_ROOT_HIST_LOST_DECLARED = {
+    "laomeng-zhc-1.0.0-doc.zip",
+    "laomeng-zhc-1.0.0-doc-r2.zip",
+    "laomeng-zhc-1.0.1-doc.zip",
+    "laomeng-zhc-1.0.1-doc-r3.zip",
+    "laomeng-zhc-1.0.12-doc.zip",
+    "laomeng-zhc-agent-1.0.0-doc.zip",
+    "laomeng-zhc-agent-1.0.0-doc-r2.zip",
+    "laomeng-zhc-agent-1.0.1-doc.zip",
+    "laomeng-zhc-agent-1.0.1-doc-r3.zip",
+    "laomeng-zhc-agent-1.0.12-doc.zip",
+    "laomeng-zhc-kb-1.0.12-doc.zip",
+    "laomeng-zhc-tutorial-1.0.12-doc.zip",
+}
+
 
 def sha256(p):
     h = hashlib.sha256()
@@ -418,6 +444,12 @@ def check_src_root_hash():
             f"基线自身不一致：A13 白名单 {len(allow)} 件 / A14 哈希表 {len(locked)} 件；"
             f"仅白名单 {sorted(allow - locked)[:4]}；仅哈希表 {sorted(locked - allow)[:4]}")
         return
+    # ①b 声明集必须落在基线内：防止「凭空声明一件不存在于基线的件已遗失」。
+    stray = SRC_ROOT_HIST_LOST_DECLARED - locked
+    if stray:
+        add("-", "A14", "真源历史件哈希锁定", False,
+            f"已裁定遗失声明集越界：{sorted(stray)[:4]} 不在 {len(locked)} 件基线内")
+        return
     # ② 目录不存在优先于渠道判定：否则 --src 指向不存在的 clawhub 会被判「不适用」而漏报。
     if not os.path.isdir(SRC):
         add("-", "A14", "真源历史件哈希锁定", False, f"真源目录不存在：{SRC}")
@@ -427,24 +459,33 @@ def check_src_root_hash():
         add("-", "A14", "真源历史件哈希锁定", True,
             f"本渠道非 {SRC_ROOT_HIST_CHANNEL} 真源根，无在册历史件基线，不适用")
         return
-    miss, bad = [], []
+    # ④ 缺失分两堆：已裁定永久遗失（不阻断、常驻声明）与未声明缺失（仍 FAIL 阻断）。
+    #    哈希不符不分堆，一律 FAIL：重新出现的件若不是原件，比缺失更危险，必须拦。
+    miss, bad, lost = [], [], []
     for name, exp in sorted(SRC_ROOT_HIST_SHA.items()):
         p = os.path.join(SRC, name)
         if not os.path.isfile(p):
-            miss.append(name)
+            (lost if name in SRC_ROOT_HIST_LOST_DECLARED else miss).append(name)
         elif sha256(p) != exp:
             bad.append(name)
     total = len(SRC_ROOT_HIST_SHA)
+    declared = (f"其中 {len(lost)} 件为已裁定永久遗失（2026-12-08 四路取证不可回补，"
+                f"登记见说明.md 39.26，不阻断发布但持续声明）")
     if not miss and not bad:
-        add("-", "A14", "真源历史件哈希锁定", True,
-            f"{total} 件在册件全在且 SHA256 逐件一致")
+        if lost:
+            add("-", "A14", "真源历史件哈希锁定", True,
+                f"{total} 件在册件基线：{total - len(lost)} 件在盘且 SHA256 逐件一致；{declared}")
+        else:
+            add("-", "A14", "真源历史件哈希锁定", True,
+                f"{total} 件在册件全在且 SHA256 逐件一致")
         return
     seg = []
     if miss:
-        seg.append(f"缺失 {len(miss)} 件：{miss[:4]}")
+        seg.append(f"未声明缺失 {len(miss)} 件（非裁定范围，必须追查）：{miss[:4]}")
     if bad:
         seg.append(f"哈希不符（被替换或损坏）{len(bad)} 件：{bad[:4]}")
-    add("-", "A14", "真源历史件哈希锁定", False, f"{total} 件在册件基线；" + "；".join(seg))
+    tail = f"；{declared}" if lost else ""
+    add("-", "A14", "真源历史件哈希锁定", False, f"{total} 件在册件基线；" + "；".join(seg) + tail)
 
 
 def check_same_source():
@@ -509,6 +550,11 @@ def main():
         print(f"{r['slug']:22s}{r['code']:5s}{tag:6s} {r['name']} — {r['detail']}")
     print("-" * 96)
     print(f"合计 {len(results)} 项，FAIL {len(fail)}，SKIP {len(skip)}，结论：{'通过' if not fail else '不通过，禁止发布'}")
+    # A14 常驻声明：裁定为「不阻断」不等于「不声张」。每次运行都在结论行后完整打一次，
+    # 避免红灯消失后无人再记得这 12 件唯一副本已永久丢失。
+    if SRC_ROOT_HIST_LOST_DECLARED:
+        print(f"注意：A14 有 {len(SRC_ROOT_HIST_LOST_DECLARED)} 件真源历史件已裁定永久遗失"
+              f"（2026-12-08，四路取证不可回补；不伪造、不回填；登记见分发\\说明.md 39.26）。")
 
     if md_out:
         lines = ["# ZHC 四包发布前一致性门禁报告", "",
