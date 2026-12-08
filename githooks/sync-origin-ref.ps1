@@ -33,14 +33,16 @@
 #   3) .NET File.WriteAllText -> writes the loose ref file directly
 #   4) git rev-parse -> read-back verification
 #
-# Usage:
+# Usage (emergency only, after rolling back to git 2.56.0):
 #   powershell -ExecutionPolicy Bypass -File githooks/sync-origin-ref.ps1
 #   powershell -ExecutionPolicy Bypass -File githooks/sync-origin-ref.ps1 -Repo D:\DevEnv\zhc -Remote backup -Branches main
-#   git refsync                      # equivalent (alias set by githooks/install.ps1)
+#   git refsync   # 该别名自 2026-12-08 起默认不再安装；应急时先跑
+#                 #   githooks/install.ps1 -InstallRefGuards
 #
 # Notes:
 #   - Never touch a ref whose remote value cannot be read; nothing is written on failure.
 #   - Safe to re-run: idempotent, rewrites the same single file.
+#   - Must run AFTER all fetch / push / push --delete; fetch --prune deletes the loose ref.
 
 param(
     [string]$Repo = '',
