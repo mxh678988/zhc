@@ -103,78 +103,86 @@ gh run view <run-id> --log | Select-String "合计|总体"
 
 预期：`main` 最新一次 run 为 success；出现 failure 时按日志中 `[FAIL]` 的编号定位漂移点，修复后重新提交。
 
-## 远端跟踪引用守卫（修复：`origin/main` 静默丢失导致 status 长期显示 `[gone]`）
+## 远端跟踪引用守卫（2026-12-08 改判：根因是 git 构建缺陷，已换二进制根治）
 
-需要为 ref 新建子目录层级时（如 `refs/remotes/origin/main`），`git fetch` /
-`git update-ref` 一律返回 0 却不落盘。**根因已于 2026-12-06 定性为 AI Agent 沙箱的
-文件系统虚拟化层（过滤驱动 `wcifs` / `bindflt` / `luafv`），不是 git 版本缺陷、不是
-仓库损坏、也不是 ACL 问题**——详见本章末「根因定性」。
-实证：`git fetch origin -v` 打印 `* [new branch] main -> origin/main`，随后
-`.git/refs/remotes/origin/` 为空、`packed-refs` 也无记录，于是 `git status -sb` 长期
-显示 `## main...origin/main [gone]`、`git rev-parse origin/main` 报 ambiguous argument，
-而 `git ls-remote` 一切正常。已排除 ACL、reftable、refspec、仓库损坏、8.3 短名等因素；
-单层 ref（`refs/heads/main`）写入正常，仅"需新建子目录"的 ref 失败。
+> **本节已整体改判，原定性作废。** 依据见 `分发/说明.md` 39.27 / 39.28 / 39.29 / 39.30。
+> 原结论「根因是 AI Agent 沙箱的文件系统虚拟化层（`wcifs` / `bindflt` / `luafv`），
+> **不是 git 版本缺陷**」已被同机 A/B 实证证伪。两个配套修复工具随之降级为
+> 「仅在回退到 2.56.0 时才可能需要」的应急件，不再是日常流程的一部分。
+> 下方「历史记录」保留原文仅供追溯，**不得作为现行判据**。
 
-修复有两条路，**正本是 `githooks/sync-origin-ref.ps1`**（见本章末「Agent 沙箱内的安全
-同步方式」）：以 .NET 直写 loose ref 单文件，走 git 自身读引用的路径，链路最短、无解释
-层歧义。
+### 现行结论（2026-12-08）
 
-`方案/工具/git_ref_guard.py` 是兜底（跨平台、可批量多远端）：绕开 `update-ref`，直接增量
-维护`.git/packed-refs`（git 官方引用存储，读取优先级低于松散 ref，两者并存时以松散 ref
-为准），不建目录、不改配置、不碰远端。安全设计：先以 `ls-remote` 取远端真值（唯一可信
-来源）→ 一致即一个字节都不写 → 写前备份 `packed-refs.bak.<时间戳>` → 原子替换 → 写后自
-校验 → 备份自收敛。
+**根因**：git for Windows 的 UCRT64 构建（`2.56.0.windows.2`，GitHub Desktop 内置的
+`2.56.1.windows.1` 同理）在本机写**多级 loose ref**（`refs/heads/a/b`、`refs/remotes/origin/main`、
+`refs/tags/v1/x`）时不创建中间目录，`lockfile` 打开失败后被清理，**错误未上报**——退出码 0、
+`GIT_TRACE_REFS` 显示 `transaction_prepare: 0` / `finish: 0`，事务自认全部成功，但 ref 文件从未落地。
+reflog 侧的同名多级目录却能正常创建，故这是 ref 写入路径专有的构建缺陷，不是通用 mkdir 失效。
 
-```powershell
-python 方案\工具\git_ref_guard.py            # 全远端 + main
-python 方案\工具\git_ref_guard.py --dry-run  # 只查不写
-git refguard --dry-run                       # 等价封装（alias 由 githooks/install.ps1 配置）
-```
+**同机 A/B 对照（决定性证据）**：同一台机器、同一块 NVMe、同一用户权限、同一 PATH 段位。
 
-`git fetch` 不会更新 packed-refs 里的跟踪引用（写松散 ref 失败），因此**每次 fetch 后
-需跑一次守卫**，否则 `status` 的 ahead/behind 会滞后于远端真值。
+| 用例 | 2.56.0.windows.2（UCRT64，原安装） | 2.47.1.windows.1（PortableGit） |
+| --- | --- | --- |
+| `branch feat/slash` | EXIT=0，ref **不落地** | EXIT=0，ref 落地 |
+| `update-ref refs/heads/deep/a/b` | EXIT=0，不落地 | EXIT=0，落地 |
+| `update-ref refs/remotes/origin/feat/x` | EXIT=0，不落地 | EXIT=0，落地 |
+| `tag v1/sub/x` | EXIT=0，不落地 | EXIT=0，落地 |
+| `update-ref refs/heads/plain`（单级对照） | EXIT=0，落地 | EXIT=0，落地 |
+| `*.lock` 残留 | 0 把 | 0 把 |
 
-实测（2026-12-04）：`origin/main`、`backup/main` 均恢复为 `b9c3da0`，`git status -sb`
-不再报 `[gone]`，`git fetch --prune origin` 后引用保持，复跑幂等（PASS）。
+失败侧同样 `LOCKS=0`，即与锁残留无关。**最关键的推论**：这组实验是在同一个 Agent 沙箱进程、
+同一组过滤驱动下做的，`2.47.1` 全部通过 —— 因此「沙箱虚拟化层丢弃目录写入」这一原定性
+**不成立**，写入丢失由 git 二进制自身造成。
 
-**禁止**用 `git gc` / `git repack` / `git prune` 去"修"此问题：在 Agent 沙箱会话内实测
-（2026-12-04，D 盘仓库）会被清空 `.git` 结构，属不可逆破坏。修复只走上面两条路（直写
-松散 ref / packed-refs 增量改写）。
+**现行处置**：已部署 `D:\DevEnv\Git-2.47.1`（PortableGit 2.47.1.windows.1，非系统盘）并把
+`D:\DevEnv\Git-2.47.1\cmd` 插到机器级 `PATH` 首位；原 `D:\Program Files\Git`（2.56.0）**完好未动**，
+仍在 `PATH` 中，随时可回退。换版后：
 
-### 根因定性（2026-12-06）
+- `fetch` / `push` 能正常更新 remote-tracking ref，**不再需要任何 ref 守卫脚本**；
+- 多级分支名 / 多级 tag 可正常使用（不再需要用无斜杠分支名规避）；
+- `core.hooksPath=githooks` 不受影响，`pre-commit` / `pre-push` 在 `sh.exe` 下照常执行。
 
-写入丢失发生在 **AI Agent 进程所在的沙箱**里，与 git、仓库、权限三者均无关。判定依据：
+**核远端真值的唯一依据仍然是 `git ls-remote origin refs/heads/main`**。这是纪律问题，不因换版放松：
+`git rev-parse` 对不存在的 ref 会原样回显字面名，把「ref 已丢」伪装成「ref 正常」；必须用
+`git rev-parse --verify refs/remotes/origin/main`，返回 40 位十六进制才算存在。
 
-| 证据 | 结论 |
-| --- | --- |
-| 进程祖先链 `powershell ← MarvisAgent.exe ← sandbox_launcher.exe ← Marvis.exe ← explorer.exe`；在册过滤驱动 `wcifs=1`、`bindflt=1`、`luafv=1` | 操作落在文件系统虚拟化 overlay 内，新建目录被整体丢弃，退出码仍为 0 |
-| `refs/heads/guardx/.keep` 看守文件在 `git update-ref refs/heads/guardx/y` 后连同目录一起消失 | git 不会删除非空目录，丢失由 overlay 造成（决定性证据） |
-| 单层 ref（`refs/heads/main`、`refs/custom/aa`）写入正常；同序列 `mkdir → 写 lock → os.replace` 的 Python 复现中目录与文件均保留 | 仅"git 需新建子目录层级"的路径失败，非卷/非权限 |
-| `.git/refs`、`.git/refs/heads` 的 ACL 为 Administrators/SYSTEM(F)、Authenticated Users(M)、Users(RX)；无 reftable（`core.repositoryformatversion=0`） | ACL、reftable 因素排除 |
-| `core.fscache=false`、`core.ignorecase=false`、`windows.appendatomically=true`、`GIT_CONFIG_NOSYSTEM=1`、重定向 HOME 全部无效 | 与 git 配置项无关 |
+**回退到 2.56.0 时**才需要重新启用 `githooks/sync-origin-ref.ps1` 或
+`方案/工具/git_ref_guard.py`，且必须遵守下方「两个遗留工具的降级说明」。
 
-因此：**用户本人直接在 cmd / PowerShell / GitHub Desktop 里操作不在该沙箱内，不受此缺陷
-影响**；受影响的是 Agent 会话内的 git 写 ref 行为，本仓库的门禁与守卫脚本须按此前提设计。
+### 两个遗留工具的降级说明（2026-12-08）
 
-### Agent 沙箱内的安全同步方式
+`githooks/sync-origin-ref.ps1` 与 `方案/工具/git_ref_guard.py` 建立在已被证伪的根因前提上，
+**默认不再安装 `git refsync` / `git refguard` 别名，也不再是日常流程的一部分**。
 
-`git fetch` 本身仍可用（写 `FETCH_HEAD` 平面文件成功），失败点只在"新建 refs 子目录"。
-正本工具：`githooks/sync-origin-ref.ps1`（已入库，随仓库版本管理）。
+| 工具 | 原手法 | 现行状态 | 若回退到 2.56.0 时使用须知 |
+| --- | --- | --- | --- |
+| `githooks/sync-origin-ref.ps1` | 以 .NET 直写 loose ref 单文件 | 降级为应急件 | 写 loose ref 必须放在**所有** `fetch` / `push` / `push --delete` **之后**，否则会被远端动作覆盖或删除；`fetch --prune` 更会直接删掉该文件 |
+| `方案/工具/git_ref_guard.py` | 增量改写 `.git/packed-refs` | 降级为应急件 | 直写 `packed-refs` 会产生 **packed 与 loose 双写不一致**，正是 `fetch` 报 `cannot lock ref ... is at X but expected Y` 的成因；使用后必须确认同名 loose 文件已清除 |
 
-```powershell
-powershell -ExecutionPolicy Bypass -File githooks/sync-origin-ref.ps1
-git refsync     # 等价封装（alias 由 githooks/install.ps1 配置）
-```
+**这两个工具的固有危害必须在 2.47.1 下明确记录**：它们都在绕开 git 的 ref 事务去手写引用文件，
+而「`packed-refs` 与 loose 文件双写不一致」本身会引发比原缺陷更隐蔽的故障 —— `fetch` EXIT=1 之后
+若脚本继续串联 `reset --hard origin/main`，`origin/main` 会回落到 `packed-refs` 里的陈旧值，
+`reset` **静默把 HEAD 退回到很久以前的提交**，工作区整体变旧，而 `git status` 仍显示 clean、
+`fsck` 仍为 0 错误，没有任何信号提示。详见 `分发/说明.md` 39.30 / 39.31 / 39.32 / 39.33。
 
-`-Repo` 省略时自动取脚本所在仓库，因此克隆到任意路径均可直接用；需要覆盖其他远端/分支时
-传 `-Remote backup -Branches main`。内部四步：`ls-remote` 取远端权威值 → `git fetch --quiet
-<remote> <branch>` 预热 `FETCH_HEAD` → 以 .NET 直写 loose ref 单文件（不建目录、不经 git 的
-ref 创建路径）→ `git rev-parse` 读回校验。读不到权威值即不写，复跑幂等。
+### 历史记录（2026-12-04 ~ 2026-12-06，原定性，已作废）
 
-实测（2026-12-06）：PR #6 合并后 `git fetch` 回显 `8f31b17..3f4ec39 main -> origin/main`，
-但 `git rev-parse origin/main` 仍为 `8f31b17`、松散 ref 文件不存在、`packed-refs` 陈旧——
-缺陷在 PR 合并路径上照样复现；跑本脚本后 `origin/main` = `3f4ec39`，`main...origin/main`
-差异 0/0。
+> 以下为改判前的原文，保留用于追溯当时的观测与推论路径。其中「根因是沙箱虚拟化层、
+> 已排除 git 版本缺陷」「禁止 `git gc` / `repack` / `prune`，会清空 `.git` 结构」两条
+> **均已被 2026-12-08 实测推翻**：换 git 二进制即根治；`git gc` / `git fsck --full`
+> 在 2.56.0 下也是 EXIT=0、0 错误（ref 写不进去不会在对象层留痕，故 fsck 从不是此问题的判据）。
+
+原现象描述：需要为 ref 新建子目录层级时（如 `refs/remotes/origin/main`），`git fetch` /
+`git update-ref` 一律返回 0 却不落盘；`git fetch origin -v` 打印 `* [new branch] main -> origin/main`，
+随后 `.git/refs/remotes/origin/` 为空、`packed-refs` 也无记录，`git status -sb` 长期显示
+`## main...origin/main [gone]`、`git rev-parse origin/main` 报 ambiguous argument，而 `git ls-remote`
+一切正常。当时已排除 ACL、reftable、refspec、仓库损坏、8.3 短名、`core.fscache`、`core.symlinks`、
+杀软拦截（手工复刻 `建目录 → 写 .lock → Move-Item 改名` 三步全成功，随后 `git rev-parse` 立刻可读）。
+
+原「决定性证据」（`refs/heads/guardx/.keep` 看守文件在 `git update-ref refs/heads/guardx/y` 后
+连同目录一起消失）可被历史证伪：在 2.47.1 下同一命令会正常建目录并保留 `.keep`，故该现象是
+git 内存中的 ref 事务路径未触发 `safe_create_leading_directories` 所致，不是外部 overlay 删除。
+
 
 ### 合并 / 检出后必检（门禁文件会被静默删除）
 
@@ -187,9 +195,13 @@ ref 创建路径）→ `git rev-parse` 读回校验。读不到权威值即不�
 ```powershell
 git status --porcelain                                   # 不应出现 githooks/ 下的 D
 git checkout -- githooks/pre-commit githooks/pre-push    # 出现即恢复
-powershell -ExecutionPolicy Bypass -File githooks/install.ps1   # 重建 hooksPath 与别名
-git refsync                                              # 校正 origin/main
+git config --get core.hooksPath                          # 应为 githooks
+git ls-remote origin refs/heads/main                     # 远端真值（唯一可信来源）
+git rev-parse --verify refs/remotes/origin/main          # 本地跟踪 ref，须与上一行一致
 ```
+
+`git refsync` / `git refguard` 自 2026-12-08 起**默认不再安装**（换 git 2.47.1 后已无必要，
+且两者手写引用文件会制造 `packed-refs` 与 loose 双写不一致），详见本章「两个遗留工具的降级说明」。
 
 确认恢复是否忠实，比对工作区与 `HEAD` 的 blob（两边应逐件同值）：
 

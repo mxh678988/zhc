@@ -1,6 +1,23 @@
-# ZHC remote-tracking ref sync (sandbox-safe)
+# ZHC remote-tracking ref sync (LEGACY / EMERGENCY ONLY)
 #
-# Why this exists:
+# ⚠ 2026-12-08 降级：本脚本仅供「回退到 git 2.56.0 时」应急使用，日常流程不要跑。
+#   根治方案是换 git 二进制：已部署 D:\DevEnv\Git-2.47.1（PortableGit 2.47.1.windows.1）
+#   并把 <该目录>\cmd 放到机器级 PATH 首位，多级 ref 写入恢复正常，
+#   fetch / push 能自己更新 remote-tracking ref。
+#   依据：分发/说明.md 39.27 / 39.28 / 39.29 / 39.30，.github/ci/README.md「现行结论」。
+#
+# ⚠ 本脚本的原根因定性（「沙箱文件系统虚拟化层 wcifs / bindflt / luafv 丢弃目录写入」）
+#   已于 2026-12-08 被同机 A/B 实证证伪：同一沙箱进程、同一组过滤驱动下，
+#   2.47.1 的六项多级 ref 用例全部落地，2.56.0 全部失败。真正的根因是
+#   git for Windows UCRT64 构建写多级 loose ref 时不建中间目录且静默吞掉失败。
+#
+# ⚠ 固有危害（回退使用时必须遵守）：手写 loose ref 必须在**所有** fetch / push /
+#   push --delete 之后执行，否则会被远端动作覆盖或删除；fetch --prune 会直接删掉该文件。
+#   另外手写 loose ref 与 packed-refs 并存会造成「双写不一致」，下一轮 fetch 会报
+#   cannot lock ref ... is at X but expected Y，若脚本随后串联 reset --hard origin/main，
+#   HEAD 会静默退回陈旧提交而 status 仍显示 clean —— 详见 分发/说明.md 39.30。
+#
+# 原说明（保留追溯）：
 #   Inside the AI Agent sandbox the filesystem goes through a virtualization
 #   overlay (wcifs / bindflt / luafv). When git has to CREATE a new subdirectory
 #   under .git/refs (e.g. refs/remotes/origin/main), the write is silently
@@ -8,7 +25,7 @@
 #   but nothing lands on disk and `git status` keeps showing [gone] / stale
 #   ahead-behind. Single-level refs (refs/heads/main) and plain files
 #   (FETCH_HEAD) are unaffected.
-#   Ref: .github/ci/README.md -> "root cause" section (2026-12-06).
+#   ↑ 该定性已作废，见上方 2026-12-08 说明。
 #
 # What it does (avoids letting git write the ref):
 #   1) ls-remote -> authoritative remote value (the only trusted source)

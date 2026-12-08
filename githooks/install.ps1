@@ -1,10 +1,16 @@
 # ZHC 门禁钩子安装脚本（新克隆 / 换机后一键重建）
 # 作用：把 git 的钩子目录指向库内正本 githooks/，使两道门禁随仓库版本管理。
 # 用法：powershell -ExecutionPolicy Bypass -File githooks/install.ps1
+#       powershell -ExecutionPolicy Bypass -File githooks/install.ps1 -InstallRefGuards
+#            仅当回退到 git 2.56.0 时才加该开关，安装 refguard / refsync 应急别名。
 # 说明：历史缺陷——钩子原只存在于 .git/hooks/（不入库），新克隆或换机后
 #       pre-commit / pre-push 静默消失，而 CI 只覆盖 11 项可验证子集，
 #       本地两道全量门禁形同虚设。改用 core.hooksPath 指向库内目录后，
 #       钩子与仓库同源、同版本、可回溯。
+
+param(
+    [switch]$InstallRefGuards
+)
 
 $ErrorActionPreference = 'Continue'
 
@@ -52,26 +58,43 @@ foreach ($h in @('pre-commit', 'pre-push')) {
     Write-Host "[OK] $h 就位 ($((Get-Item $f).Length) 字节)"
 }
 
-# 4) 名字简短化：把引用守卫挂成 git 子命令，避免每次敲长路径
-#    注意本机 PowerShell 给原生 git 传参时会吞双引号，故单引号包裹脚本路径
-git -C $root config alias.refguard "!python -X utf8 '方案/工具/git_ref_guard.py'"
-if ($LASTEXITCODE -eq 0) {
-    Write-Host '[OK] 已配置 git refguard（等价 git fetch 后修引用）'
-} else {
-    Write-Host '[WARN] 配置 alias.refguard 失败，可直接用 python 方案/工具/git_ref_guard.py'
-}
-
-# 4b) 沙箱内同步远端跟踪引用：git fetch 写 refs 子目录会静默失败，改走正本脚本
-$syncScript = Join-Path $hooksDir 'sync-origin-ref.ps1'
-if (Test-Path $syncScript) {
-    git -C $root config alias.refsync "!powershell -ExecutionPolicy Bypass -File 'githooks/sync-origin-ref.ps1'"
+# 4) 引用守卫别名：2026-12-08 起默认不再安装
+#    背景：原「多级 ref 写入静默失败」的根因已改判为 git 2.56.0 UCRT64 构建缺陷，
+#    换 D:\DevEnv\Git-2.47.1（PortableGit 2.47.1.windows.1）后已根治，多级 ref 正常。
+#    两个守卫工具（git_ref_guard.py / sync-origin-ref.ps1）手写引用文件本身会制造
+#    packed-refs 与 loose 双写不一致，是 fetch 报 cannot lock ref 与 reset 静默回退
+#    的成因，故降级为「仅在回退到 2.56.0 时才可能需要」的应急件。
+#    详见 分发/说明.md 39.27~39.33 与 .github/ci/README.md「现行结论」。
+#    需要应急启用时显式加 -InstallRefGuards 开关。
+if ($InstallRefGuards) {
+    git -C $root config alias.refguard "!python -X utf8 '方案/工具/git_ref_guard.py'"
     if ($LASTEXITCODE -eq 0) {
-        Write-Host '[OK] 已配置 git refsync（沙箱内等价的 origin/main 修正）'
+        Write-Host '[WARN] 已配置 git refguard（应急件，仅回退到 git 2.56.0 时才需要）'
     } else {
-        Write-Host '[WARN] 配置 alias.refsync 失败，可直接用 powershell -File githooks/sync-origin-ref.ps1'
+        Write-Host '[WARN] 配置 alias.refguard 失败，可直接用 python 方案/工具/git_ref_guard.py'
+    }
+
+    $syncScript = Join-Path $hooksDir 'sync-origin-ref.ps1'
+    if (Test-Path $syncScript) {
+        git -C $root config alias.refsync "!powershell -ExecutionPolicy Bypass -File 'githooks/sync-origin-ref.ps1'"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host '[WARN] 已配置 git refsync（应急件，仅回退到 git 2.56.0 时才需要）'
+        } else {
+            Write-Host '[WARN] 配置 alias.refsync 失败，可直接用 powershell -File githooks/sync-origin-ref.ps1'
+        }
+    } else {
+        Write-Host '[WARN] 缺少 githooks/sync-origin-ref.ps1，跳过 refsync 别名'
     }
 } else {
-    Write-Host '[WARN] 缺少 githooks/sync-origin-ref.ps1，跳过 refsync 别名'
+    Write-Host '[SKIP] 未安装 refguard / refsync 别名（已降级为应急件；如需安装加 -InstallRefGuards）'
+    # 清掉历史遗留别名，避免旧别名把已降级的工具当日常命令用
+    foreach ($a in @('refguard', 'refsync')) {
+        git -C $root config --get "alias.$a" | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            git -C $root config --unset "alias.$a"
+            Write-Host "[FIX] 已移除历史别名 git $a"
+        }
+    }
 }
 
 # 5) 清理 .git/hooks 下的同名旧副本，避免两处漂移

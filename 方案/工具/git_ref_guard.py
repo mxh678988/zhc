@@ -1,28 +1,52 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ZHC 远程跟踪引用守卫（本仓库正本）
+"""ZHC 远程跟踪引用守卫（LEGACY / EMERGENCY ONLY，2026-12-08 降级）
 
-背景（现象与根因定性）
-----------------------
-在 AI Agent 沙箱会话内操作本仓库时，需要为 ref 新建子目录层级（如
-refs/remotes/origin/main）会静默返回 0 但不落盘。实证表现：
+⚠ 2026-12-08 降级：本脚本仅供「回退到 git 2.56.0 时」应急使用，日常流程不要跑。
+  日常不需要任何 ref 守卫——根治方案是换 git 二进制：已部署
+  D:\DevEnv\Git-2.47.1（PortableGit 2.47.1.windows.1）并把 <该目录>\cmd 放到
+  机器级 PATH 首位，多级 ref 写入恢复正常，fetch / push 能自己更新 remote-tracking ref。
+  依据：分发/说明.md 39.27 / 39.28 / 39.29 / 39.30，.github/ci/README.md「现行结论」。
+
+背景（现象）
+------------
+在需要为 ref 新建子目录层级时（如 refs/remotes/origin/main），
 `git fetch origin -v` 打印 `* [new branch] main -> origin/main`、rc=0，
 但 `.git/refs/remotes/origin/` 目录随后为空、`.git/packed-refs` 也无记录，
 于是 `git status -sb` 长期显示 `## main...origin/main [gone]`，
 `git rev-parse origin/main` 报 ambiguous argument；而 `git ls-remote` 一切正常。
 
-根因（2026-12-06 定性）：不在 git、不在仓库、不在权限，而在 AI Agent 沙箱的
-文件系统虚拟化层（过滤驱动 wcifs / bindflt / luafv），其 overlay 把新建目录
-的写入整体丢弃，退出码仍为 0。决定性证据：`refs/heads/guardx/.keep` 看守文件
-在 `git update-ref refs/heads/guardx/y` 后连同目录一起消失。已排除 git 版本缺陷、
-ACL、reftable 后端、fetch refspec、仓库损坏、8.3 短名等因素；单层 ref
-（refs/heads/main）写入正常，仅“需新建子目录”的 ref 失败。
-完整判定依据见 .github/ci/README.md「根因定性（2026-12-06）」。
-用户本人直接在 cmd / PowerShell / GitHub Desktop 操作不在该沙箱内，不受影响。
+根因改判（2026-12-08，原定性作废）
+----------------------------------
+原定性（2026-12-06）为「AI Agent 沙箱的文件系统虚拟化层（过滤驱动
+wcifs / bindflt / luafv）把新建目录写入整体丢弃，已排除 git 版本缺陷」。
+该定性已被同机 A/B 实证证伪：**同一沙箱进程、同一组过滤驱动**下，
+2.47.1.windows.1 的六项多级 ref 用例（branch a/b、update-ref heads deep/a/b、
+update-ref remotes feat/x、tag v1/sub/x 等）全部落地，2.56.0.windows.2 全部静默失败；
+单级 ref 两版都正常，两版 lock 残留均为 0。
 
-因此本脚本不走 `git update-ref`（同样会被静默吞掉），而是直接维护
-`.git/packed-refs` 文本：packed-refs 是 git 官方支持的引用存储文件，
-读取优先级与松散 ref 等价；直接改写它不建目录、不改配置、不碰远端。
+真正的根因：git for Windows 的 UCRT64 构建写多级 loose ref 时**不创建中间目录**，
+lockfile 打开失败后被清理，错误未上报——退出码 0、GIT_TRACE_REFS 显示
+transaction_prepare: 0 / finish: 0，事务自认成功，ref 文件从未落地。
+reflog 侧的同名多级目录却能正常创建，故这是 ref 写入路径专有的构建缺陷。
+GitHub Desktop 内置的 2.56.1.windows.1 同样受影响。
+
+原「决定性证据」（refs/heads/guardx/.keep 看守文件消失）可被历史证伪：
+在 2.47.1 下同一命令正常建目录并保留 .keep。
+另：`git fsck --full` 从不是此问题的判据——ref 写不进去不会在对象层留痕，
+2.56.0 下 fsck 也是 EXIT=0 / 0 错误。
+
+本脚本的手法与固有危害
+----------------------
+本脚本不走 `git update-ref`，而是直接增量改写 `.git/packed-refs` 文本。
+**这在 2.47.1 下已无必要，且本身有危害**：直写 packed-refs 会与同名 loose ref
+形成「双写不一致」，下一轮 fetch 会报
+`cannot lock ref 'refs/remotes/origin/main': is at X but expected Y`；
+若随后串联 `git reset --hard origin/main`，origin/main 会回落到 packed 里的陈旧值，
+reset 静默把 HEAD 退回旧提交，而 status 仍显示 clean、fsck 仍 0 错误。
+详见 分发/说明.md 39.30 / 39.31 / 39.32 / 39.33。
+回退到 2.56.0 不得已使用时：写完必须确认同名 loose 文件已清除，且绝不在其后串联 reset。
+
 本脚本已从 OpsCompass 项目迁移，改为通用实现（自动探测仓库与远端列表）。
 
 安全设计
@@ -45,17 +69,21 @@ ACL、reftable 后端、fetch refspec、仓库损坏、8.3 短名等因素；单
     python 方案/工具/git_ref_guard.py --dry-run
     python 方案/工具/git_ref_guard.py --keep-backups 5
 
-推荐固化为仓库本地命令：
-    git refguard   ->  python <repo>/方案/工具/git_ref_guard.py
-    git pull-ref   ->  git fetch --prune origin && python <repo>/方案/工具/git_ref_guard.py
+注意：`git refguard` 别名自 2026-12-08 起**默认不再安装**（见 githooks/install.ps1）。
+需要应急调用时直接用 python 全路径，避免把已降级的工具当成日常命令。
 
 退出码：0 = 全部目标跟踪引用有效；1 = 需要人工介入。
 
-禁止事项（Agent 沙箱会话内）
-----------------------------
-不要用 `git gc` / `git repack` / `git prune` 去“修”此现象：在 Agent 沙箱会话内
-实测会清空 .git 结构，属不可逆破坏。修复只走 packed-refs 增量改写，或改用
-`githooks/sync-origin-ref.ps1`（先 ls-remote 取真值，再落 loose ref 单文件）。
+禁止事项
+--------
+1. 不要在 2.47.1 环境下跑本脚本：无必要，且会制造 packed/loose 双写不一致。
+2. 不要为了「让 status 好看」而手写引用文件，核远端真值一律用
+   `git ls-remote origin refs/heads/main`；本地用
+   `git rev-parse --verify refs/remotes/origin/main`（`git rev-parse` 对不存在的
+   ref 会原样回显字面名，把「ref 已丢」伪装成「ref 正常」）。
+3. 原「禁止 git gc / repack / prune，实测会清空 .git 结构」一条**作废**：
+   该现象与换版后的实测均不支持此论断，gc / fsck 在 2.56.0 下也能正常通过。
+   仍建议不在 repo 有未完成事务时手工 gc，但这不是本缺陷的成因。
 """
 
 from __future__ import annotations
