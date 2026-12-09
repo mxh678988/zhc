@@ -144,10 +144,15 @@ def main():
             add("C01", "git 版本", PASS, "%s（%s: %s）" % (ver_line, git_src, git))
 
     def g(args, cwd=None):
-        return run([git] + args, cwd=cwd)
+        # 注入 gc.auto=0 / maintenance.auto=false：核验只读，不得触发仓库
+        # 后台维护（否则 git 派生的 gc 子进程会留下 0 字节 maintenance.lock，
+        # 使 C12 自我触发假 FAIL）。
+        return run([git, "-c", "gc.auto=0", "-c", "maintenance.auto=false"]
+                   + args, cwd=cwd)
 
     def gbare(args):
-        return run([git, "--git-dir=" + backup] + args)
+        return run([git, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+                    "--git-dir=" + backup] + args)
 
     # ---------- C02 仓库可用性前置检查 ----------
     detail02 = []
