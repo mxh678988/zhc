@@ -38,9 +38,11 @@ if ($LASTEXITCODE -ne 0) {
 $resolved = (git -C $root config --get core.hooksPath).Trim()
 Write-Host "core.hooksPath = $resolved"
 
-# 第三项 check-git-version.sh 不是钩子，而是被两个钩子 source 的共用脚本，
-# 同受 LF 约束：CRLF 会让 sh 报 $'\r': command not found，闸门静默失效。
-foreach ($h in @('pre-commit', 'pre-push', 'check-git-version.sh')) {
+# 共用脚本不是钩子，而是被两个钩子 source 的，同受 LF 约束：
+# CRLF 会让 sh 报 $'\r': command not found，闸门静默失效。
+#   check-git-version.sh         git 版本闸门（2026-12-09 加固）
+#   check-worktree-integrity.sh  工作区受控文件完整性（2026-12-09 加固）
+foreach ($h in @('pre-commit', 'pre-push', 'check-git-version.sh', 'check-worktree-integrity.sh')) {
     $f = Join-Path $hooksDir $h
     if (-not (Test-Path $f)) {
         Write-Host "[FAIL] 缺少门禁文件: $h" -ForegroundColor Red
