@@ -30,18 +30,33 @@ exec_path="${GIT_EXEC_PATH:-}"
 if [ -n "$exec_path" ]; then
     cand="$exec_path/../../../cmd/git.exe"
     if [ -x "$cand" ]; then
-        zhc_git_ver=$("$cand" --version 2>/dev/null | awk '{print $3}')
+        # 解析只用 shell 内建：外部命令（awk/sed/grep）缺失时会静默产出空值，
+        # 等于给自己留一条放行路径（39.44.8 实测：awk 不存在 → 闸门被跳过）。
+        zhc_git_raw=$("$cand" --version 2>/dev/null)
+        zhc_git_ver=${zhc_git_raw#git version }
         zhc_git_src="$cand"
     fi
 fi
 
 if [ -z "$zhc_git_ver" ]; then
-    zhc_git_ver=$(git --version 2>/dev/null | awk '{print $3}')
+    zhc_git_raw=$(git --version 2>/dev/null)
+    zhc_git_ver=${zhc_git_raw#git version }
+    zhc_git_src="PATH"
 fi
 
 if [ -z "$zhc_git_ver" ]; then
-    echo "[git-version] 无法判定当前 git 版本，跳过本道闸门。"
-    return 0 2>/dev/null || exit 0
+    # fail-closed：解析不出属异常，不得静默放行（39.44.8 教训）
+    if [ "${ZHC_SKIP_GITVER:-0}" = "1" ]; then
+        echo "[git-version] 警告：无法判定当前 git 版本，ZHC_SKIP_GITVER=1 已豁免。"
+        return 0 2>/dev/null || exit 0
+    fi
+    echo "----------------------------------------------------------"
+    echo "[git-version] 无法判定当前 git 版本（解析失败），本次提交/推送被拒绝。"
+    echo "[git-version] 常见原因：git 不可执行、输出格式异常，或解析依赖的外部命令缺失。"
+    echo "[git-version] 请用绝对路径验证：D:\\DevEnv\\Git-2.47.1\\cmd\\git.exe --version"
+    echo "[git-version] 确需继续可加 ZHC_SKIP_GITVER=1（仅限不涉及 ref 写的操作）。"
+    echo "----------------------------------------------------------"
+    exit 1
 fi
 
 case "$zhc_git_ver" in
