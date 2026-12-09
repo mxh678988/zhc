@@ -1,0 +1,409 @@
+# -*- coding: utf-8 -*-
+"""收口核验.py —— 《收口速查_1.0.md》判定条目的只读核验脚本。
+
+覆盖范围：
+  第一节第 6 步「两份清单」（远端与本地分支清单只剩 main）
+  第二节「四条判定」（合并成功、跟踪 ref、三方一致、backup HEAD）
+  第六节 6.6「backup 可克隆性」
+  新增：git 版本前置检查、仓库可用性前置检查、门禁脚本存在性
+
+安全边界（硬约束）：
+  只执行只读子命令：--version / rev-parse / show-ref / ls-remote /
+  for-each-ref / symbolic-ref / fsck / status / clone --bare --shared（写入临时目录）。
+  不合并、不推送、不删分支、不 update-ref、不清锁、不改动任何仓库内容。
+
+退出码：0 = 全部 PASS（含 WARN 提示项）；1 = 存在 FAIL。
+
+用法：
+  python -X utf8 方案\\工具\\收口核验.py
+  python -X utf8 方案\\工具\\收口核验.py --json
+  python -X utf8 方案\\工具\\收口核验.py --repo D:\\DevEnv\\zhc --backup D:\\DevEnv\\zhc-mirror.git
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+# 已知两套 git：2.47.1 正常，2.56.0 对 refs/remotes/ 写入静默失效（速查卡 6.1）
+GIT_PREFERRED = r"D:\DevEnv\Git-2.47.1\cmd\git.exe"
+GIT_KNOWN_BAD_MARK = "2.56.0"
+
+PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
+
+
+class Result(object):
+    def __init__(self, cid, name, status, detail):
+        self.cid = cid
+        self.name = name
+        self.status = status
+        self.detail = detail
+
+    def as_dict(self):
+        return {"id": self.cid, "name": self.name,
+                "status": self.status, "detail": self.detail}
+
+
+def run(args, cwd=None):
+    """执行只读命令，返回 (exit_code, stdout, stderr)。"""
+    try:
+        p = subprocess.run(
+            args, cwd=cwd,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=120,
+        )
+        out = p.stdout.decode("utf-8", "replace").strip()
+        err = p.stderr.decode("utf-8", "replace").strip()
+        return p.returncode, out, err
+    except FileNotFoundError as e:
+        return 127, "", "not found: %s" % e
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+
+
+def lines(text):
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
+def resolve_git():
+    """定位 git 可执行文件：优先 2.47.1，其次 PATH。"""
+    if os.path.isfile(GIT_PREFERRED):
+        return GIT_PREFERRED, "preferred(2.47.1)"
+    found = shutil.which("git")
+    if found:
+        return found, "PATH"
+    return None, "missing"
+
+
+def collect_lock_files(git_dir):
+    """列出 .git 下 0 字节的 *.lock 文件（只列不清）。"""
+    hits = []
+    for root, _dirs, files in os.walk(git_dir):
+        for fn in files:
+            if not fn.endswith(".lock"):
+                continue
+            full = os.path.join(root, fn)
+            try:
+                if os.path.getsize(full) == 0:
+                    hits.append(full)
+            except OSError:
+                pass
+    return sorted(hits)
+
+
+def verify(ref_out, rc):
+    """rev-parse --verify 结果校验：EXIT=0 且 40 位小写十六进制。"""
+    return rc == 0 and bool(SHA_RE.match(ref_out))
+
+
+def main():
+    default_repo = os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__))))
+
+    ap = argparse.ArgumentParser(description="收口速查只读核验")
+    ap.add_argument("--repo", default=default_repo, help="仓库根目录")
+    ap.add_argument("--backup", default=None, help="backup 裸库路径")
+    ap.add_argument("--json", action="store_true", help="输出 JSON")
+    ap.add_argument("--skip-clone", action="store_true",
+                    help="跳过 C14 backup 可克隆性（临时目录写盘）")
+    ns = ap.parse_args()
+
+    repo = os.path.abspath(ns.repo)
+    backup = os.path.abspath(ns.backup) if ns.backup else os.path.join(
+        os.path.dirname(repo), "zhc-mirror.git")
+    git_dir = os.path.join(repo, ".git")
+
+    results = []
+
+    def add(cid, name, status, detail):
+        results.append(Result(cid, name, status, detail))
+
+    git, git_src = resolve_git()
+
+    # ---------- C01 git 版本前置检查 ----------
+    if not git:
+        add("C01", "git 版本", FAIL, "未找到 git 可执行文件")
+        ver_line = ""
+    else:
+        rc, out, err = run([git, "--version"])
+        ver_line = out or err
+        if rc != 0 or "git version" not in ver_line:
+            add("C01", "git 版本", FAIL, "git --version 失败：%s" % (err or out))
+        elif GIT_KNOWN_BAD_MARK in ver_line:
+            add("C01", "git 版本", WARN,
+                "%s（%s）为已知会让 refs/remotes 写入静默失效的版本，建议改用 2.47.1"
+                % (ver_line, git_src))
+        else:
+            add("C01", "git 版本", PASS, "%s（%s: %s）" % (ver_line, git_src, git))
+
+    def g(args, cwd=None):
+        return run([git] + args, cwd=cwd)
+
+    def gbare(args):
+        return run([git, "--git-dir=" + backup] + args)
+
+    # ---------- C02 仓库可用性前置检查 ----------
+    detail02 = []
+    ok02 = True
+    if not git:
+        add("C02", "仓库可用性", FAIL, "无 git，跳过")
+        ok02 = False
+    else:
+        rc, out, err = g(["rev-parse", "--git-dir"], cwd=repo)
+        if rc != 0:
+            ok02 = False
+            detail02.append("repo 不可用：%s" % (err or out))
+        elif not os.path.isdir(git_dir):
+            ok02 = False
+            detail02.append("repo 下无 .git 目录：%s" % git_dir)
+        else:
+            detail02.append("repo=%s" % repo)
+        if not os.path.isdir(backup):
+            ok02 = False
+            detail02.append("backup 库不存在：%s" % backup)
+        else:
+            rc2, out2, err2 = gbare(["rev-parse", "--git-dir"])
+            if rc2 != 0:
+                ok02 = False
+                detail02.append("backup 非有效 git 库：%s" % (err2 or out2))
+            else:
+                detail02.append("backup=%s" % backup)
+        add("C02", "仓库可用性", PASS if ok02 else FAIL, "；".join(detail02))
+
+    if not ok02:
+        emit(results, ns.json)
+        return 1
+
+    # ---------- C03 当前分支 ----------
+    rc, out, err = g(["symbolic-ref", "--short", "HEAD"], cwd=repo)
+    if rc != 0:
+        add("C03", "当前分支", FAIL, "symbolic-ref 失败（可能处于 detached HEAD）：%s"
+            % (err or out))
+    elif out == "main":
+        add("C03", "当前分支", PASS, "HEAD -> %s" % out)
+    else:
+        add("C03", "当前分支", FAIL, "当前分支为 %s，应为 main" % out)
+
+    # ---------- C04 本地 main ----------
+    local_main = ""
+    rc, out, err = g(["rev-parse", "--verify", "refs/heads/main"], cwd=repo)
+    if verify(out, rc):
+        local_main = out
+        add("C04", "本地 main 存在", PASS, "refs/heads/main = %s" % out)
+    else:
+        add("C04", "本地 main 存在", FAIL,
+            "rev-parse --verify refs/heads/main 未取到 40 位 SHA（EXIT=%d）：%s"
+            % (rc, (out or err)[:200]))
+
+    # ---------- C05 跟踪 ref（必须带 --verify） ----------
+    track_main = ""
+    rc, out, err = g(["rev-parse", "--verify", "refs/remotes/origin/main"],
+                     cwd=repo)
+    if verify(out, rc):
+        track_main = out
+        add("C05", "跟踪 ref refs/remotes/origin/main", PASS,
+            "EXIT=0，%s" % out)
+    else:
+        add("C05", "跟踪 ref refs/remotes/origin/main", FAIL,
+            "EXIT=%d，未取到 40 位 SHA（重建跟踪 ref 缺失）：%s"
+            % (rc, (out or err)[:200]))
+
+    # ---------- C06 三方一致 ----------
+    rc, out, err = gbare(["rev-parse", "--verify", "refs/heads/main"])
+    backup_main = out if verify(out, rc) else ""
+    trio = [("本地 main", local_main), ("origin/main", track_main),
+            ("backup/main", backup_main)]
+    if all(v for _n, v in trio) and len(set(v for _n, v in trio)) == 1:
+        add("C06", "三方一致", PASS,
+            "本地 main = origin/main = backup/main = %s" % trio[0][1])
+    else:
+        add("C06", "三方一致", FAIL,
+            "；".join("%s=%s" % (n, v or "(缺失)") for n, v in trio))
+
+    # ---------- C07 远端分支清单 ----------
+    rc, out, err = g(["ls-remote", "--heads", "origin"], cwd=repo)
+    remote_heads = lines(out)
+    if rc != 0:
+        add("C07", "远端分支清单", FAIL, "ls-remote --heads origin 失败：%s"
+            % (err or out)[:300])
+    elif remote_heads == ["refs/heads/main"] or (
+            len(remote_heads) == 1 and remote_heads[0].endswith("refs/heads/main")):
+        add("C07", "远端分支清单", PASS, "仅 1 条：%s"
+            % remote_heads[0])
+    else:
+        add("C07", "远端分支清单", FAIL,
+            "远端 heads 共 %d 条（应只剩 main）：%s"
+            % (len(remote_heads), " | ".join(remote_heads)[:500]))
+
+    # ---------- C08 本地分支清单 ----------
+    rc, out, err = g(["for-each-ref", "refs/heads",
+                      "--format=%(refname:short)"], cwd=repo)
+    local_heads = lines(out)
+    if rc != 0:
+        add("C08", "本地分支清单", FAIL, "for-each-ref refs/heads 失败：%s"
+            % (err or out)[:300])
+    elif local_heads == ["main"]:
+        add("C08", "本地分支清单", PASS, "仅 1 条：main")
+    else:
+        add("C08", "本地分支清单", FAIL,
+            "本地 heads 共 %d 条（应只剩 main）：%s"
+            % (len(local_heads), " | ".join(local_heads)[:500]))
+
+    # ---------- C09 backup HEAD 指向 ----------
+    rc, out, err = gbare(["symbolic-ref", "HEAD"])
+    if rc != 0:
+        add("C09", "backup HEAD 指向", FAIL, "symbolic-ref HEAD 失败：%s"
+            % (err or out)[:200])
+    elif out == "refs/heads/main":
+        add("C09", "backup HEAD 指向", PASS, "HEAD -> %s" % out)
+    else:
+        add("C09", "backup HEAD 指向", FAIL,
+            "HEAD -> %s，应为 refs/heads/main（6.6 未出生分支）" % out)
+
+    # ---------- C10 backup refs 清单 ----------
+    rc, out, err = gbare(["for-each-ref",
+                          "--format=%(refname) %(objectname)"])
+    backup_refs = lines(out)
+    head_ok = False
+    if rc != 0:
+        add("C10", "backup refs 清单", FAIL, "for-each-ref 失败：%s"
+            % (err or out)[:200])
+    else:
+        names = [ln.split()[0] for ln in backup_refs if ln]
+        head_ok = "refs/heads/main" in names
+        bad = [n for n in names if not n.startswith("refs/")]
+        if not head_ok:
+            add("C10", "backup refs 清单", FAIL,
+                "共 %d 条但缺少 refs/heads/main：%s"
+                % (len(names), " | ".join(names)[:500]))
+        elif bad:
+            add("C10", "backup refs 清单", WARN,
+                "共 %d 条，存在非 refs/ 前缀条目：%s" % (len(names), " | ".join(bad)))
+        else:
+            add("C10", "backup refs 清单", PASS,
+                "共 %d 条：%s" % (len(names), " | ".join(names)[:500]))
+
+    # ---------- C11 status --porcelain 计数 ----------
+    rc, out, err = g(["status", "--porcelain"], cwd=repo)
+    dirty = lines(out)
+    if rc != 0:
+        add("C11", "工作区清洁", FAIL, "status --porcelain 失败：%s"
+            % (err or out)[:200])
+    elif not dirty:
+        add("C11", "工作区清洁", PASS, "status --porcelain 计数 = 0")
+    else:
+        add("C11", "工作区清洁", FAIL,
+            "status --porcelain 计数 = %d：%s"
+            % (len(dirty), " | ".join(dirty[:10])))
+
+    # ---------- C12 0 字节 lock 列清单（只列不清） ----------
+    locks = collect_lock_files(git_dir)
+    if not locks:
+        add("C12", "0 字节 lock 文件", PASS, "计数 = 0")
+    else:
+        add("C12", "0 字节 lock 文件", FAIL,
+            "计数 = %d，需人工逐个 -LiteralPath 清理（脚本不代清）：%s"
+            % (len(locks), " | ".join(locks[:10])))
+
+    # ---------- C13 backup fsck 与 unborn 检测 ----------
+    rc, out, err = gbare(["fsck", "--no-progress"])
+    blob = (out + "\n" + err)
+    dangling_commits = [ln.split()[-1] for ln in lines(blob)
+                        if "dangling commit" in ln]
+    dangling_other = [ln for ln in lines(blob)
+                      if "dangling" in ln and "dangling commit" not in ln]
+    if "unborn branch" in blob:
+        add("C13", "backup fsck", FAIL,
+            "fsck 报 HEAD points to an unborn branch，不是 PASS")
+    elif rc != 0 and not dangling_commits and not dangling_other:
+        add("C13", "backup fsck", FAIL, "fsck 退出码 %d：%s" % (rc, blob[:300]))
+    elif dangling_commits or dangling_other:
+        add("C13", "backup fsck", WARN,
+            "dangling commit %d 条（需人工对上已合并 PR，不看数量）：%s%s"
+            % (len(dangling_commits), " | ".join(dangling_commits[:10]),
+               ("；其他 dangling %d 条" % len(dangling_other))
+               if dangling_other else ""))
+    else:
+        add("C13", "backup fsck", PASS, "无 dangling / unreachable 条目")
+
+    # ---------- C14 backup 可克隆性（--bare --shared，写临时目录） ----------
+    if ns.skip_clone:
+        add("C14", "backup 可克隆性", WARN, "已按 --skip-clone 跳过")
+    else:
+        tmp = tempfile.mkdtemp(prefix="zhcclone_")
+        target = os.path.join(tmp, "probe.git")
+        try:
+            rc, out, err = run([git, "clone", "--bare", "--shared", "--quiet",
+                                backup, target])
+            if rc != 0:
+                add("C14", "backup 可克隆性", FAIL,
+                    "clone --bare --shared 失败：%s" % (err or out)[:300])
+            else:
+                rc2, o2, e2 = run([git, "--git-dir=" + target, "rev-parse",
+                                   "--verify", "HEAD"])
+                rc3, o3, _e3 = run([git, "--git-dir=" + target,
+                                    "for-each-ref", "--format=%(refname)"])
+                clone_refs = lines(o3)
+                if rc2 != 0 or not verify(o2, rc2):
+                    add("C14", "backup 可克隆性", FAIL,
+                        "克隆成功但 HEAD 不可解析：%s" % (e2 or o2)[:200])
+                elif "refs/heads/main" not in clone_refs:
+                    add("C14", "backup 可克隆性", FAIL,
+                        "克隆副本缺 refs/heads/main（共 %d 条 refs）"
+                        % len(clone_refs))
+                else:
+                    add("C14", "backup 可克隆性", PASS,
+                        "克隆副本 HEAD=%s，refs %d 条" % (o2, len(clone_refs)))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    # ---------- C15 门禁脚本存在性 ----------
+    gates = [
+        os.path.join(repo, "方案", "工具", "架构自检.py"),
+        os.path.join(repo, "方案", "工具", "发行边界校验.py"),
+    ]
+    missing = [p for p in gates if not os.path.isfile(p)]
+    if missing:
+        add("C15", "门禁脚本存在性", WARN,
+            "缺失：%s（缺失的脚本需在仓库根用 python -X utf8 单独运行）"
+            % " | ".join(missing))
+    else:
+        add("C15", "门禁脚本存在性", PASS,
+            "架构自检.py / 发行边界校验.py 均在位，需在仓库根分别运行")
+
+    return emit(results, ns.json)
+
+
+def emit(results, as_json):
+    n_pass = sum(1 for r in results if r.status == PASS)
+    n_warn = sum(1 for r in results if r.status == WARN)
+    n_fail = sum(1 for r in results if r.status == FAIL)
+
+    if as_json:
+        payload = {
+            "summary": {"PASS": n_pass, "WARN": n_warn, "FAIL": n_fail,
+                        "total": len(results)},
+            "items": [r.as_dict() for r in results],
+        }
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2))
+        sys.stdout.write("\n")
+    else:
+        for r in results:
+            sys.stdout.write("[%s] %s %s\n" % (r.status, r.cid, r.name))
+            sys.stdout.write("       %s\n" % r.detail)
+        sys.stdout.write("-" * 60 + "\n")
+        sys.stdout.write("PASS=%d WARN=%d FAIL=%d 合计=%d  => %s\n"
+                         % (n_pass, n_warn, n_fail, len(results),
+                            "通过" if n_fail == 0 else "不通过"))
+    return 0 if n_fail == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
