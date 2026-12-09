@@ -12,6 +12,13 @@
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$root" || exit 1
 
+# --- 防线 2-0：git 版本闸门（2026-12-09 加固）---
+# git 2.56.0 对 refs/remotes/* 与多级 loose ref 静默失写：update-ref 返回 0
+# 但 ref 不落盘，fetch 仍报 [new branch]，只有 rev-parse --verify 能发现，
+# 且会留下全 0 值 broken ref 使 show-ref 直接 fatal。推送链路涉及 ref 读写，
+# 跑在缺陷版本上的结果不可信，故在此硬拦截。
+. "$root/githooks/check-git-version.sh"
+
 MAX_BYTES=52428800
 ZERO=0000000000000000000000000000000000000000
 status=0
