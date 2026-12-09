@@ -7,6 +7,12 @@
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$root" || exit 1
 
+# ── git 版本闸门（2026-12-09 加固）───────────────────────────────
+# 背景：git 2.56.0 对 refs/remotes/* 与多级 loose ref 静默失写（EXIT=0
+#       但 ref 不落盘），收口链路误跑在该版本上会误判「跟踪 ref 已恢复」
+#       并留下全 0 值 broken ref。判据与绕过见脚本头注释。
+. "$root/githooks/check-git-version.sh"
+
 # ── 敏感文件门禁（2026-12-04 加固）───────────────────────────────
 # 背景：2026-12-04 曾把 安全/授权.json（含机器码+授权签名）与
 #       安全/分发台账.jsonl（含客户记录）提交进公开仓库，发现后只能靠

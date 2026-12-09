@@ -38,10 +38,12 @@ if ($LASTEXITCODE -ne 0) {
 $resolved = (git -C $root config --get core.hooksPath).Trim()
 Write-Host "core.hooksPath = $resolved"
 
-foreach ($h in @('pre-commit', 'pre-push')) {
+# 第三项 check-git-version.sh 不是钩子，而是被两个钩子 source 的共用脚本，
+# 同受 LF 约束：CRLF 会让 sh 报 $'\r': command not found，闸门静默失效。
+foreach ($h in @('pre-commit', 'pre-push', 'check-git-version.sh')) {
     $f = Join-Path $hooksDir $h
     if (-not (Test-Path $f)) {
-        Write-Host "[FAIL] 缺少钩子: $h" -ForegroundColor Red
+        Write-Host "[FAIL] 缺少门禁文件: $h" -ForegroundColor Red
         exit 1
     }
     # 3) 换行符必须是 LF，CRLF 会让 sh 报 $'\r': command not found
