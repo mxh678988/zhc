@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -226,12 +227,20 @@ def main():
         add("C06", "三方一致", FAIL,
             "；".join("%s=%s" % (n, v or "(缺失)") for n, v in trio))
 
-    # ---------- C07 远端分支清单 ----------
-    rc, out, err = g(["ls-remote", "--heads", "origin"], cwd=repo)
+    # ---------- C07 远端分支清单（网络抖动重试一次，仍失败才 FAIL） ----------
+    rc, out, err, tries = 1, "", "", 0
+    for _i in range(2):
+        rc, out, err = g(["ls-remote", "--heads", "origin"], cwd=repo)
+        tries = _i + 1
+        if rc == 0:
+            break
+        if _i == 0:
+            time.sleep(2)
     remote_heads = lines(out)
     if rc != 0:
-        add("C07", "远端分支清单", FAIL, "ls-remote --heads origin 失败：%s"
-            % (err or out)[:300])
+        add("C07", "远端分支清单", FAIL,
+            "ls-remote --heads origin 失败（已尝试 %d 次）：%s"
+            % (tries, (err or out)[:300]))
     elif remote_heads == ["refs/heads/main"] or (
             len(remote_heads) == 1 and remote_heads[0].endswith("refs/heads/main")):
         add("C07", "远端分支清单", PASS, "仅 1 条：%s"
@@ -289,8 +298,9 @@ def main():
             add("C10", "backup refs 清单", PASS,
                 "共 %d 条：%s" % (len(names), " | ".join(names)[:500]))
 
-    # ---------- C11 status --porcelain 计数 ----------
-    rc, out, err = g(["status", "--porcelain"], cwd=repo)
+    # ---------- C11 status --porcelain 计数（区分实质改动与换行属性债） ----------
+    rc, out, err = g(["-c", "core.quotepath=false", "status", "--porcelain"],
+                     cwd=repo)
     dirty = lines(out)
     if rc != 0:
         add("C11", "工作区清洁", FAIL, "status --porcelain 失败：%s"
@@ -298,9 +308,34 @@ def main():
     elif not dirty:
         add("C11", "工作区清洁", PASS, "status --porcelain 计数 = 0")
     else:
-        add("C11", "工作区清洁", FAIL,
-            "status --porcelain 计数 = %d：%s"
-            % (len(dirty), " | ".join(dirty[:10])))
+        real_dirty, debt = [], []
+        for ln in dirty:
+            xy = ln[:2]
+            path = ln[3:].split(" -> ")[-1].strip().strip('"')
+            if xy not in (" M", "M "):
+                real_dirty.append(ln)
+                continue
+            if not os.path.isfile(os.path.join(repo, path)):
+                real_dirty.append(ln)
+                continue
+            rc_i, idx_sha, _e1 = g(["rev-parse", ":" + path], cwd=repo)
+            rc_w, wt_sha, _e2 = g(["hash-object", "--no-filters", path],
+                                  cwd=repo)
+            if rc_i == 0 and rc_w == 0 and idx_sha and idx_sha == wt_sha:
+                debt.append(path)
+            else:
+                real_dirty.append(ln)
+        if real_dirty:
+            add("C11", "工作区清洁", FAIL,
+                "计数 = %d（实质改动 %d、属性债 %d）：%s"
+                % (len(dirty), len(real_dirty), len(debt),
+                   " | ".join(real_dirty[:10])))
+        else:
+            add("C11", "工作区清洁", WARN,
+                "计数 = %d，全部为换行属性债：工作区字节与索引 blob 同哈希，"
+                "仅因 clean filter 规整才显示 modified，不改内容。"
+                "处置：补 .gitattributes -text 例外或一次性 renormalize。清单：%s"
+                % (len(debt), " | ".join(debt[:10])))
 
     # ---------- C12 0 字节 lock 列清单（只列不清） ----------
     locks = collect_lock_files(git_dir)
