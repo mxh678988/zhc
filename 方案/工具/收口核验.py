@@ -72,6 +72,12 @@ def lines(text):
     return [ln.strip() for ln in text.splitlines() if ln.strip()]
 
 
+def version_core(text):
+    """从 `git version 2.47.1.windows.1` 提取主版本号 2.47.1。"""
+    m = re.search(r"(\d+\.\d+\.\d+)", text or "")
+    return m.group(1) if m else ""
+
+
 def resolve_git():
     """定位 git 可执行文件：优先 2.47.1，其次 PATH。"""
     if os.path.isfile(GIT_PREFERRED):
@@ -416,6 +422,39 @@ def main():
     else:
         add("C15", "门禁脚本存在性", PASS,
             "架构自检.py / 发行边界校验.py 均在位，需在仓库根分别运行")
+
+    # ---------- C16 PATH git 一致性（第 0 步前置体检） ----------
+    # 核验固定用 2.47.1，但 gh CLI 等外部工具的本地收尾走 PATH git；
+    # 两者不一致时，pr merge 之后 refs/remotes 可能被静默丢弃，
+    # 表现为 C05 / C06 假 FAIL（见说明.md 39.44.17 节）。
+    path_git = shutil.which("git")
+    v_used = version_core(ver_line)
+    prefix_hint = ("第 0 步先前置：$env:PATH='%s;'+$env:PATH"
+                   % os.path.dirname(GIT_PREFERRED))
+    if not path_git:
+        add("C16", "PATH git 一致性", PASS, "PATH 中无 git，无外部工具误用风险")
+    elif git and os.path.normcase(os.path.abspath(path_git)) == \
+            os.path.normcase(os.path.abspath(git)):
+        add("C16", "PATH git 一致性", PASS,
+            "PATH 首个 git 与核验所用为同一可执行文件（%s）" % path_git)
+    else:
+        rc, pout, perr = run([path_git, "--version"])
+        pver_line = pout or perr
+        v_path = version_core(pver_line)
+        if v_path and v_used and v_path == v_used:
+            add("C16", "PATH git 一致性", PASS,
+                "PATH 首个 git 版本 %s 与核验所用一致，仅路径不同（%s）"
+                % (v_path, path_git))
+        elif GIT_KNOWN_BAD_MARK in pver_line:
+            add("C16", "PATH git 一致性", WARN,
+                "PATH 首个 git 为 %s（%s），核验用 %s；gh CLI 等外部工具的本地"
+                "收尾走 PATH git，pr merge 后 refs/remotes 可能被静默丢弃，"
+                "导致 C05 / C06 假 FAIL。%s"
+                % (pver_line or "未知", path_git, v_used or "未知", prefix_hint))
+        else:
+            add("C16", "PATH git 一致性", WARN,
+                "PATH 首个 git 版本 %s 与核验所用 %s 不一致（%s）。%s"
+                % (v_path or "未知", v_used or "未知", path_git, prefix_hint))
 
     return emit(results, ns.json)
 
