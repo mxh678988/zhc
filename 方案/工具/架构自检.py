@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C15。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C16。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -1552,8 +1552,133 @@ def c15():
     记("C15", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
 
 
+# ------------------------------------------- C16 门禁脚本自身在位且语义完整
+def c16():
+    """门禁脚本被静默削权时，下游门禁照常「通过」——本项即该空档的封口。
+
+    设此项的由来：C01~C15 看的是治理域、契约、冻结档案、发布产物与两个出包脚本，
+    唯独没看「门禁自己」。`githooks/` 下六件是 pre-commit / pre-push 的执行体：
+    删掉 git 版本闸门、删掉工作区完整性、删掉 50MB 体积闸门、把 core.hooksPath 改回
+    默认的 .git/hooks —— 这四种改动都不会让 C01~C15 变红，提交与推送照样放行。
+    2026-12-09 那轮「受控文件在工作区无声消失三次、门禁静默失效」正是走的这个空档。
+
+    自指防护：若有人把 c16() 整个删掉，C09 会立刻报「实现 N 项 / §5.3 声明 N+1 项」
+    并 FAIL、EXIT=1，也就是本项由 C09 反向看住。
+    互证：pre-push 的防线 2-1 调用本脚本，本项又核对防线 2-1 在位，两者互为见证。
+
+    判据一律从 .git/config、githooks/* 与说明.md 现读，不硬编码行号与措辞：
+    脚本重构但语义在位仍 PASS；反之删防线、把 hooksPath 指回默认、或让防线顺序倒置
+    （体积闸门挪到自检之后即失去 fail-fast 意义），一律 FAIL。
+    """
+    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下六件齐备、"
+            "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
+            "逐段在位、`pre-push` 五道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
+            "2-3 敏感扫描）逐道在位且顺序未倒置、放行标记串齐备；说明.md 按节同源登记")
+    钩 = os.path.join(ZHC, "githooks")
+    必件 = ("pre-commit", "pre-push", "check-git-version.sh",
+            "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1")
+    缺件 = [n for n in 必件 if not os.path.isfile(os.path.join(钩, n))]
+    if 缺件:
+        记("C16", 条款, "FAIL", "门禁脚本缺失：" + "、".join(缺件), 钩)
+        return
+    问题 = []
+
+    # ① 钩子必须真的被调用：core.hooksPath 一旦指回默认，githooks/ 下的正本全成摆设
+    配置 = os.path.join(ZHC, ".git", "config")
+    if not os.path.isfile(配置):
+        问题.append(".git/config 缺失，无法确认 core.hooksPath 生效")
+        hooks_ok = False
+    else:
+        配置文 = io.open(配置, encoding="utf-8", errors="replace").read()
+        hooks_ok = bool(re.search(r"^\s*hooksPath\s*=\s*githooks\s*$", 配置文, re.M))
+        if not hooks_ok:
+            问题.append("core.hooksPath 未指向 githooks（钩子不被调用，全部门禁形同虚设）")
+
+    提交前 = io.open(os.path.join(钩, "pre-commit"), encoding="utf-8", errors="replace").read()
+    推送前 = io.open(os.path.join(钩, "pre-push"), encoding="utf-8", errors="replace").read()
+    版本闸 = io.open(os.path.join(钩, "check-git-version.sh"), encoding="utf-8", errors="replace").read()
+    完整性 = io.open(os.path.join(钩, "check-worktree-integrity.sh"), encoding="utf-8", errors="replace").read()
+
+    # ② 两个被 source 的外部防线件自身得有内容：空文件等于静默放行
+    if not re.search(r"\[git-version\]", 版本闸):
+        问题.append("check-git-version.sh 未提供 [git-version] 拦截信息（版本闸门可能已空壳）")
+    if len(完整性.strip()) < 500:
+        问题.append("check-worktree-integrity.sh 内容过短，受控文件清单疑似被清空")
+
+    # ③ pre-commit 三段：缺任一段即等于该段门禁消失
+    段检查 = (
+        ("git 版本闸门", r'\.\s*"\$root/githooks/check-git-version\.sh"'),
+        ("工作区完整性", r'\.\s*"\$root/githooks/check-worktree-integrity\.sh"'),
+        ("敏感路径黑名单", r"diff\s+--cached\s+--name-only"),
+        ("密钥特征扫描", r"BEGIN\s\[A-Z \]\*PRIVATE KEY"),
+        ("结构兜底", r"deny_shape="),
+        ("架构自检复验", r'python\s+-X\s+utf8\s+"\$root/方案/工具/架构自检\.py"'),
+        ("放行标记", r"\[pre-commit\]\s*敏感文件门禁通过。"),
+        ("提交放行标记", r"\[pre-commit\]\s*架构自检通过，放行提交。"),
+    )
+    for 名, pat in 段检查:
+        if not re.search(pat, 提交前):
+            问题.append("pre-commit 缺「" + 名 + "」")
+    # 三处独立拦截都要 exit 1，否则命中后只是打印而不阻断
+    if len(re.findall(r"exit\s+1", 提交前)) < 4:
+        问题.append("pre-commit 的 exit 1 少于 4 处，疑似有拦截分支只打印不阻断")
+
+    # ④ pre-push 五道防线 + 放行标记
+    道检查 = (
+        ("防线 2-0 版本闸门", r'\.\s*"\$root/githooks/check-git-version\.sh"'),
+        ("防线 2-0b 工作区完整性", r'\.\s*"\$root/githooks/check-worktree-integrity\.sh"'),
+        ("防线 2-1 架构自检", r'python\s+-X\s+utf8\s+"\$root/方案/工具/架构自检\.py"'),
+        ("防线 2-2 体积闸门", r"MAX_BYTES\s*=\s*52428800"),
+        ("防线 2-3 敏感路径", r"sens_path="),
+        ("防线 2-3 密钥特征", r"sens_key="),
+        ("防线 2-3 结构特征", r"sens_shape="),
+        ("自检通过标记", r"\[pre-push\]\s*架构自检通过。"),
+        ("推送放行标记", r"\[pre-push\]\s*门禁全部通过，放行推送。"),
+    )
+    for 名, pat in 道检查:
+        if not re.search(pat, 推送前):
+            问题.append("pre-push 缺「" + 名 + "」")
+
+    # ⑤ 防线顺序不得倒置：体积闸门与敏感扫描必须排在自检之后，
+    #    否则自检已失败还要先跑昂贵的 rev-list 遍历，且 fail-fast 语义丢失
+    位序 = {
+        "版本闸门": 推送前.find("check-git-version.sh"),
+        "完整性": 推送前.find("check-worktree-integrity.sh"),
+        "自检": 推送前.find("方案/工具/架构自检.py"),
+        "体积闸门": 推送前.find("git rev-list --objects"),
+        "敏感扫描": 推送前.find("sens_path="),
+    }
+    序 = [位序[k] for k in ("版本闸门", "完整性", "自检", "体积闸门", "敏感扫描")]
+    if any(v < 0 for v in 序):
+        问题.append("pre-push 防线位置解析失败，无法核对顺序")
+    elif 序 != sorted(序):
+        问题.append("pre-push 防线顺序倒置：" + " → ".join(位序.keys()) + " 应严格递增")
+
+    # ⑥ 说明.md 按节同源登记（关键词散在别处不算登记）
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    if not os.path.isfile(说明):
+        问题.append("分发/说明.md 缺失，门禁自身项无登记处")
+    else:
+        文 = io.open(说明, encoding="utf-8").read()
+        起集 = [m.start() for m in re.finditer(r"^###+ ", 文, re.M)]
+        要 = ("core.hooksPath", "C16", "防线 2-2")
+        if not 起集:
+            问题.append("说明.md 无小节结构，C16 无处登记")
+        else:
+            块 = [文[a:b] for a, b in zip(起集, 起集[1:] + [len(文)])]
+            if not any(all(k in x for k in 要) for x in 块):
+                缺 = "、".join(f"`{k}`" for k in 要)
+                问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
+
+    摘要 = (f"hooksPath {'生效' if hooks_ok else '未生效'}；六件齐备；"
+            f"pre-commit {len(提交前.encode('utf-8'))} B / pre-push {len(推送前.encode('utf-8'))} B；"
+            f"防线顺序 {'单调递增' if (not any(v < 0 for v in 序) and 序 == sorted(序)) else '异常'}；"
+            f"说明.md 按节同源登记")
+    记("C16", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16()
     fails = [r for r in 结果 if r[2] == "FAIL"]
     warns = [r for r in 结果 if r[2] == "WARN"]
     if "--json" in sys.argv:
