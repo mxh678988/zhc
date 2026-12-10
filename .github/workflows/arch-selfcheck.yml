@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   selfcheck:
-    name: 架构自检（CI 可验证子集 11 项）
+    name: 架构自检（CI 可验证子集）
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
