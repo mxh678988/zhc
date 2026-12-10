@@ -13,7 +13,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECKER = os.path.join(ROOT, "方案", "工具", "架构自检.py")
 
-RUN = ["c01", "c03", "c04", "c05", "c06", "c07", "c09", "c11", "c13", "c14", "c15"]
+RUN = ["c01", "c03", "c04", "c05", "c06", "c07", "c09", "c11", "c13", "c14", "c15", "c16", "c17"]
 SKIP = [
     ("C02", "冻结档案 SHA256 逐件核验", "冻结产物含不入库二进制"),
     ("C08", "冻结台账与配套件指纹逐件相符", "配套件含不入库产物"),

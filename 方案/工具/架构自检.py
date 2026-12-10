@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C16。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C17。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -1583,16 +1583,25 @@ def c16():
         return
     问题 = []
 
-    # ① 钩子必须真的被调用：core.hooksPath 一旦指回默认，githooks/ 下的正本全成摆设
+    # ① 钩子必须真的被调用：core.hooksPath 一旦指回默认，githooks/ 下的正本全成摆设。
+    #    分两种在役形态，任何一种成立都不算失效：
+    #      a) 已安装态：.git/config 的 hooksPath 指向 githooks（本机工作副本，实测取值）；
+    #      b) 干净检出态（CI / 新克隆）：.git/config 无 hooksPath —— 此时退而核「安装脚本
+    #         是否仍把 core.hooksPath 写成 githooks」，且门禁不依赖本地钩子，由 CI 服务端
+    #         整跑一遍兜底（C17 保证该清单与本地实现同源，服务端触发绕不过去）。
+    #    若配置里 hooksPath 存在却指向别处，那是主动改道，仍然是 FAIL。
     配置 = os.path.join(ZHC, ".git", "config")
-    if not os.path.isfile(配置):
-        问题.append(".git/config 缺失，无法确认 core.hooksPath 生效")
-        hooks_ok = False
-    else:
+    安装文 = io.open(os.path.join(钩, "install.ps1"), encoding="utf-8", errors="replace").read()
+    if not re.search(r"config\s+core\.hooksPath\s+['\"]?githooks['\"]?", 安装文):
+        问题.append("install.ps1 未把 core.hooksPath 写为 githooks（新克隆按此安装后钩子仍不被调用）")
+    hooks_ok = None  # None = 干净检出态，未安装钩子
+    if os.path.isfile(配置):
         配置文 = io.open(配置, encoding="utf-8", errors="replace").read()
-        hooks_ok = bool(re.search(r"^\s*hooksPath\s*=\s*githooks\s*$", 配置文, re.M))
-        if not hooks_ok:
-            问题.append("core.hooksPath 未指向 githooks（钩子不被调用，全部门禁形同虚设）")
+        m_钩 = re.search(r"^\s*hooksPath\s*=\s*(\S+)\s*$", 配置文, re.M)
+        if m_钩 is not None:
+            hooks_ok = (m_钩.group(1) == "githooks")
+            if not hooks_ok:
+                问题.append("core.hooksPath 指向 %s（钩子不被调用，全部门禁形同虚设）" % m_钩.group(1))
 
     提交前 = io.open(os.path.join(钩, "pre-commit"), encoding="utf-8", errors="replace").read()
     推送前 = io.open(os.path.join(钩, "pre-push"), encoding="utf-8", errors="replace").read()
@@ -1670,15 +1679,180 @@ def c16():
                 缺 = "、".join(f"`{k}`" for k in 要)
                 问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
 
-    摘要 = (f"hooksPath {'生效' if hooks_ok else '未生效'}；六件齐备；"
+    摘要 = (f"hooksPath {'生效' if hooks_ok else ('未安装（干净检出态，核 install.ps1 语义）' if hooks_ok is None else '指向异常')}；六件齐备；"
             f"pre-commit {len(提交前.encode('utf-8'))} B / pre-push {len(推送前.encode('utf-8'))} B；"
             f"防线顺序 {'单调递增' if (not any(v < 0 for v in 序) and 序 == sorted(序)) else '异常'}；"
             f"说明.md 按节同源登记")
     记("C16", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
 
 
+# ------------------------------------------- C17 CI 门禁清单与本地实现同源
+def c17():
+    """CI 侧跑的是手写清单，本地新增的检查项不会自动进入服务端门禁——本项即该空档的封口。
+
+    设此项的由来：C01~C16 核的都是「本地怎么判」，没有一项核「服务端跑的是不是同一批」。
+    `.github/ci/arch_check_ci.py` 的 RUN 是一张手写清单，于是有两条静默漏检路径：
+    ① 新增 def cNN() 而不改 RUN —— 本地三项验收全绿、PR 门禁照样绿，新增项在合并前
+       一次都没在服务端跑过；
+    ② 删掉某个 cNN() 而清单仍留着 —— 本地自检只调用现存函数，看不出多余登记，直到推上去
+       getattr 抛异常才炸，而那时已经晚了（PR 已开、分支已推）。
+    2026-12-10 C16 落地时正是第 ① 种局面：实现已增至 17 项、RUN 仍是 11 项，C16 在 CI 侧
+    全程漏跑，而本地看不出任何异常。
+
+    自指防护：删 def c17() 而不动 §5.3，C09 立刻报「实现 N 项 / §5.3 声明 N+1 项」并 FAIL；
+    只删 §5.3 那行而不删实现，C09 报「§5.3 多登未实现」。两侧互为见证。
+    另一处需说明的边界：本项判「实现 ＝ 调用」，但若被漏调的恰是 `c17()` 自己，本项不执行也就无人核——
+    这一层由 main() 末尾的调用链自证（C00）兜底：把「文件内 def cNN() 集合」与「已收集结果集合」对齐，
+    差一个即 FAIL、EXIT=1。二者分工：C17 管「清单与实现同源」，C00 管「实现与调用同源」。
+
+    判据一律从三份实物现读（本脚本、`.github/ci/arch_check_ci.py`、workflow），
+    不硬编码项数与行号：重构但三层仍同源即 PASS；只加实现不加清单、只加清单不加实现、
+    同一项既跑又跳、跳过理由留空或写「待补」、workflow 去掉 `-X utf8`、job 名项数与实数
+    脱钩、CI 脚本把 FAIL 分支的 return 1 改成 return 0 —— 一律 FAIL。
+    """
+    条款 = ("CI 门禁清单与本地实现同源：`def cNN()` 实现集合 = `main()` 调用集合 = "
+            "`.github/ci/arch_check_ci.py` 的 RUN ∪ SKIP 编号集合、同一项不得既 RUN 又 SKIP、"
+            "SKIP 每项须有非空理由且不得是待办字样、workflow 以 `python -X utf8` 调用 CI 脚本且 "
+            "push 与 pull_request 均限定 main、job 名声明项数与 RUN 实数一致、CI 脚本 FAIL 分支与"
+            "执行异常分支均返回非零；说明.md 按节同源登记")
+    自检 = os.path.abspath(__file__)
+    ci = os.path.join(ZHC, ".github", "ci", "arch_check_ci.py")
+    yml = os.path.join(ZHC, ".github", "workflows", "arch-selfcheck.yml")
+    缺件 = [p for p in (ci, yml) if not os.path.isfile(p)]
+    if 缺件:
+        记("C17", 条款, "FAIL",
+          "CI 门禁件缺失：" + "、".join(os.path.relpath(p, ZHC) for p in 缺件), "；".join(缺件))
+        return
+
+    源 = io.open(自检, encoding="utf-8").read()
+    ci源 = io.open(ci, encoding="utf-8").read()
+    yml源 = io.open(yml, encoding="utf-8").read()
+
+    # ① 本地三层：实现集合 / main() 调用集合
+    实现 = {x.upper() for x in re.findall(r"^def (c\d{2})\(", 源, re.M)}
+    锚 = "def " + "main():"          # 拼接避开本函数自身的同形字面量，否则会切在自己这行
+    位 = 源.find("\n" + 锚)
+    主段 = 源[位 + 1 + len(锚):] if 位 >= 0 else ""
+    尾 = 主段.find("\nif " + "__name__ ==")
+    if 尾 >= 0:
+        主段 = 主段[:尾]
+    调用 = {x.upper() for x in re.findall(r"\b(c\d{2})\(\)", 主段)}
+
+    # ② CI 两侧：RUN 清单 / SKIP 清单（编号须为大写形式，理由也要读出来核）
+    m运行 = re.search(r"RUN\s*=\s*\[(.*?)\]", ci源, re.S)
+    m跳过 = re.search(r"SKIP\s*=\s*\[(.*?)\n\]", ci源, re.S)
+    运行 = [x.upper() for x in re.findall(r'"(c\d{2})"', m运行.group(1))] if m运行 else []
+    跳过 = []
+    if m跳过:
+        跳过 = [(a.upper(), b, c) for a, b, c in re.findall(
+            r'\(\s*"(C\d{2})"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)', m跳过.group(1))]
+    运行集 = set(运行)
+    跳过集 = {a for a, _, _ in 跳过}
+
+    问题 = []
+    if not m运行:
+        问题.append("无法解析 CI 的 RUN 清单（格式改动后须同步本项判据）")
+    if not m跳过:
+        问题.append("无法解析 CI 的 SKIP 清单（格式改动后须同步本项判据）")
+    if len(运行) != len(运行集):
+        问题.append("RUN 清单内有重复编号：" + ",".join(sorted(
+            {x for x in 运行 if 运行.count(x) > 1})))
+
+    # ③ 本地内部同源：实现必须全部被 main() 调用，调用不得指向不存在的实现
+    if 实现 - 调用:
+        问题.append("main() 未调用：" + ",".join(sorted(实现 - 调用)) + "（实现存在但从不执行）")
+    if 调用 - 实现:
+        问题.append("main() 调用了未实现的：" + ",".join(sorted(调用 - 实现)))
+
+    # ④ 本地与 CI 同源：实现 ⊆ RUN ∪ SKIP，RUN ∪ SKIP ⊆ 实现（两边对称差必须为空）
+    漏跑 = 实现 - (运行集 | 跳过集)
+    多登 = (运行集 | 跳过集) - 实现
+    if 漏跑:
+        问题.append("CI 漏跑：" + ",".join(sorted(漏跑)) + "（本地有实现，服务端既不跑也不登记跳过）")
+    if 多登:
+        问题.append("CI 登记了未实现的项：" + ",".join(sorted(多登)) + "（推上去必炸）")
+    双登 = 运行集 & 跳过集
+    if 双登:
+        问题.append("同一项既 RUN 又 SKIP：" + ",".join(sorted(双登)))
+
+    # ⑤ 跳过理由不得空、不得挂待办：空理由等于无条件漏跑，待办等于永久豁免
+    for 号, _, 由 in 跳过:
+        由 = 由.strip()
+        if not 由:
+            问题.append(f"SKIP 的 {号} 无跳过理由（空理由等于无条件漏跑）")
+        elif re.search(r"TODO|TBD|FIXME|XXX|待补|待定|待办|暂缓", 由):
+            问题.append(f"SKIP 的 {号} 理由是待办字样「{由}」（暂缓不是口径，不得长期挂账）")
+
+    # ⑥ workflow：必须真的以 UTF-8 模式调 CI 脚本，否则 windows-latest 的 cp1252 直接崩
+    if not re.search(r"python\s+-X\s+utf8\s+\.github/ci/arch_check_ci\.py", yml源):
+        问题.append("workflow 未以 `python -X utf8` 调用 arch_check_ci.py"
+                    "（windows-latest 默认 cp1252，中文判据会直接崩）")
+
+    # ⑦ 触发段须覆盖 push 与 pull_request，且两者都限定 main（否则任何分支都能绕）
+    触发 = ""
+    if "\non:" in yml源:
+        触发 = yml源.split("\non:", 1)[1]
+        for 割 in ("\npermissions:", "\njobs:"):
+            if 割 in 触发:
+                触发 = 触发.split(割, 1)[0]
+    for 事件 in ("push:", "pull_request:"):
+        if 事件 not in 触发:
+            问题.append("workflow 触发段缺 " + 事件.rstrip(":"))
+    限支 = (len(re.findall(r"branches\s*:\s*\[\s*[\"']?main[\"']?\s*\]", 触发))
+               + len(re.findall(r"^\s*-\s*[\"']?main[\"']?\s*$", 触发, re.M)))
+    if 限支 < 2:
+        问题.append(f"workflow 只有 {限支} 个触发事件限定 main 分支（push 与 pull_request 都须限定）")
+
+    # ⑧ job 名「可验证子集 N 项」与 RUN 实数一致：名不符实会让人按错的数复核
+    m项 = re.search(r"可验证子集\s*(\d+)\s*项", yml源)
+    if not m项:
+        问题.append("workflow 缺「可验证子集 N 项」声明，CI 实跑项数无从核对")
+    elif int(m项.group(1)) != len(运行):
+        问题.append(f"job 名声明 {m项.group(1)} 项 / RUN 实数 {len(运行)} 项不一致")
+
+    # ⑨ CI 脚本的失败路径必须返回非零：异常分支吞掉即等于该分支永远通过
+    if len(re.findall(r"return\s+1\b", ci源)) < 2:
+        问题.append("CI 脚本 return 1 少于 2 处（FAIL 分支与执行异常分支须各自返回非零）")
+    if not re.search(r"return\s+0\b", ci源):
+        问题.append("CI 脚本无 return 0，成功路径口径不明")
+    if not re.search(r"sys\.exit\(main\(\)\)", ci源):
+        问题.append("CI 脚本未以 sys.exit(main()) 交出退出码（非零退出会被吞掉）")
+
+    # ⑩ 说明.md 按节同源登记（关键词散在别处不算登记）
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    if not os.path.isfile(说明):
+        问题.append("分发/说明.md 缺失，CI 门禁项无登记处")
+    else:
+        文 = io.open(说明, encoding="utf-8").read()
+        起集 = [m.start() for m in re.finditer(r"^###+ ", 文, re.M)]
+        要 = ("arch_check_ci.py", "C17", "可验证子集")
+        if not 起集:
+            问题.append("说明.md 无小节结构，C17 无处登记")
+        else:
+            块 = [文[a:b] for a, b in zip(起集, 起集[1:] + [len(文)])]
+            if not any(all(k in x for k in 要) for x in 块):
+                缺 = "、".join(f"`{k}`" for k in 要)
+                问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
+
+    摘要 = (f"实现 {len(实现)} 项 / main 调用 {len(调用)} 项；"
+            f"CI RUN {len(运行)} 项 + SKIP {len(跳过)} 项 = {len(运行集 | 跳过集)} 项，与实现对称差 "
+            f"{len(漏跑) + len(多登)} 项；job 名 "
+            f"{('声明 ' + m项.group(1) + ' 项') if m项 else '缺失'}；"
+            f"workflow 触发 {'push+pull_request 限 main' if 限支 >= 2 else '触发段异常'}；"
+            f"说明.md 按节同源登记")
+    记("C17", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17()
+    # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
+    # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
+    应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
+    实跑 = {r[0] for r in 结果}
+    if 应跑 != 实跑:
+        记("C00", "调用链自证：main() 须逐个调用全部 def cNN()（漏调项在本地与 CI 均不执行）", "FAIL",
+          f"应跑 {len(应跑)} 项 / 实跑 {len(实跑)} 项",
+          "漏调：" + ("、".join(sorted(应跑 - 实跑)) or "无") + "；多余：" + ("、".join(sorted(实跑 - 应跑)) or "无"))
     fails = [r for r in 结果 if r[2] == "FAIL"]
     warns = [r for r in 结果 if r[2] == "WARN"]
     if "--json" in sys.argv:
