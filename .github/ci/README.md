@@ -190,6 +190,8 @@ git 内存中的 ref 事务路径未触发 `safe_create_leading_directories` 所
 `githooks/pre-push` 从工作区删掉（`git status --porcelain` 报两处 `D`），而 `core.hooksPath`
 仍指向 `githooks`。此时两道本地门禁**静默失效**，status 看上去只是"多了两个删除"，极易漏过。
 
+> 口径 v4（2026-12-10）：`--delete-branch` 已恢复允许（便携包 gh 路径下 5/5 未复现撞锁），但本条风险不随之消失——合并后仍须复查 `git status --porcelain` 无 `D` 行。
+
 合并 PR、切换分支、检出后一律按序核查：
 
 ```powershell
