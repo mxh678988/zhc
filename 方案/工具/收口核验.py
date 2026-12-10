@@ -458,6 +458,40 @@ def main():
                 "PATH 首个 git 版本 %s 与核验所用 %s 不一致（%s）。%s"
                 % (v_path or "未知", v_used or "未知", path_git, prefix_hint))
 
+    # ---------- C17 入库临时残留 ----------
+    # 口径：编译临时件、编辑器备份、字节码缓存一律不得入库。
+    # 39.44.18w-3 收口后清盘发现两件均已入库：
+    #   方案/工具/CSCB*.TMP（1176 B，csc 编译 uia_probe.exe 生成的
+    #     VarFileInfo 清单，随机名残留）；
+    #   推理/冻结/清单.json.tmp（233339 B，初始提交 c7953cf 带入的脏写入
+    #     快照，非法 JSON，且其业务条目为 清单.json 的真子集）。
+    # 两件均无脚本引用，本轮删除；此项把"不得入库"固化为可校验，
+    # 防止后续再次带入。
+    # 判据只覆盖后缀与系统垃圾名，不含 obj/ bin/ 等目录名，
+    # 以免误伤合法的构建输出目录。
+    residue_suffix = (".tmp", ".bak", ".orig", ".rej", ".pyc", ".swp")
+    residue_names = (".ds_store", "thumbs.db", "desktop.ini")
+    rc17, out17, err17 = g(["ls-files", "-z"], repo)
+    if rc17 != 0:
+        add("C17", "入库临时残留", WARN,
+            "ls-files 失败，本项跳过：%s" % (err17 or out17))
+    else:
+        tracked = [p for p in out17.split("\0") if p]
+        hits = []
+        for path in tracked:
+            low = path.lower().replace("\\", "/")
+            base = low.rsplit("/", 1)[-1]
+            if "__pycache__/" in low or base.endswith(residue_suffix) \
+                    or base in residue_names:
+                hits.append(path)
+        if hits:
+            add("C17", "入库临时残留", FAIL,
+                "检出 %d 项已入库（编译临时件 / 备份 / 字节码缓存不得入库）：%s"
+                % (len(hits), " | ".join(hits[:10])))
+        else:
+            add("C17", "入库临时残留", PASS,
+                "%d 个跟踪文件中无临时残留" % len(tracked))
+
     return emit(results, ns.json)
 
 

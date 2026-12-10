@@ -83,3 +83,20 @@ nuitka-crash-report.xml
 **/私钥*
 *分发台账*
 **/*分发台账*
+
+# ── 编译临时件 / 编辑器备份 / 字节码缓存：一律不得入库 ──
+# 由 方案/工具/收口核验.py 的 C17 校验，命中即 FAIL。
+# 39.44.18x 清理实证：CSCB*.TMP（csc 编译 uia_probe.exe 的清单残留，
+# 1176 B）与 推理/冻结/清单.json.tmp（初始提交带入的脏写入快照，
+# 233339 B、非法 JSON、为 清单.json 的真子集）两件均已入库，已删除。
+*.TMP
+*.tmp
+*.bak
+*.orig
+*.rej
+*.swp
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db
+desktop.ini
