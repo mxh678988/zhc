@@ -32,7 +32,8 @@ import time
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
-# 已知两套 git：2.47.1 正常，2.56.0 对 refs/remotes/ 写入静默失效（速查卡 6.1）
+# 已知两套 git：首选 2.47.1。2.56.0 在 39.44.17 曾记为对 refs/remotes/ 写入
+# 异常，39.44.18b 实测后下调该归因（gh pr merge 中断与版本无关），此处仅作提示标记。
 GIT_PREFERRED = r"D:\DevEnv\Git-2.47.1\cmd\git.exe"
 GIT_KNOWN_BAD_MARK = "2.56.0"
 
@@ -144,7 +145,8 @@ def main():
             add("C01", "git 版本", FAIL, "git --version 失败：%s" % (err or out))
         elif GIT_KNOWN_BAD_MARK in ver_line:
             add("C01", "git 版本", WARN,
-                "%s（%s）为已知会让 refs/remotes 写入静默失效的版本，建议改用 2.47.1"
+                "%s（%s）为曾被记为 refs/remotes 写入异常的版本，建议改用 2.47.1"
+                "（归因强度见说明.md 39.44.18b）"
                 % (ver_line, git_src))
         else:
             add("C01", "git 版本", PASS, "%s（%s: %s）" % (ver_line, git_src, git))
@@ -424,9 +426,9 @@ def main():
             "架构自检.py / 发行边界校验.py 均在位，需在仓库根分别运行")
 
     # ---------- C16 PATH git 一致性（第 0 步前置体检） ----------
-    # 核验固定用 2.47.1，但 gh CLI 等外部工具的本地收尾走 PATH git；
-    # 两者不一致时，pr merge 之后 refs/remotes 可能被静默丢弃，
-    # 表现为 C05 / C06 假 FAIL（见说明.md 39.44.17 节）。
+    # 核验固定用 2.47.1，但 gh CLI 等外部工具的本地收尾走 PATH git。
+    # 该项只报环境不一致，不断言因果：39.44.18b 实测表明前置 PATH 并不能
+    # 免除 gh pr merge 的锁冲突中断，清锁与重建跟踪 ref 仍是硬动作。
     path_git = shutil.which("git")
     v_used = version_core(ver_line)
     prefix_hint = ("第 0 步先前置：$env:PATH='%s;'+$env:PATH"
@@ -448,8 +450,8 @@ def main():
         elif GIT_KNOWN_BAD_MARK in pver_line:
             add("C16", "PATH git 一致性", WARN,
                 "PATH 首个 git 为 %s（%s），核验用 %s；gh CLI 等外部工具的本地"
-                "收尾走 PATH git，pr merge 后 refs/remotes 可能被静默丢弃，"
-                "导致 C05 / C06 假 FAIL。%s"
+                "收尾走 PATH git，两侧行为可能不一致。注意：该差异不足以解释 "
+                "pr merge 中断，前置不能替代清锁（见说明.md 39.44.18b）。%s"
                 % (pver_line or "未知", path_git, v_used or "未知", prefix_hint))
         else:
             add("C16", "PATH git 一致性", WARN,
