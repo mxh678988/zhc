@@ -1713,7 +1713,8 @@ def c17():
     条款 = ("CI 门禁清单与本地实现同源：`def cNN()` 实现集合 = `main()` 调用集合 = "
             "`.github/ci/arch_check_ci.py` 的 RUN ∪ SKIP 编号集合、同一项不得既 RUN 又 SKIP、"
             "SKIP 每项须有非空理由且不得是待办字样、workflow 以 `python -X utf8` 调用 CI 脚本且 "
-            "push 与 pull_request 均限定 main、job 名声明项数与 RUN 实数一致、CI 脚本 FAIL 分支与"
+            "push 与 pull_request 均限定 main、job 名为不含项数的固定名（项数写进 job 名会与"
+            "main 分支保护的必需检查上下文绑死）、CI 脚本 FAIL 分支与"
             "执行异常分支均返回非零；说明.md 按节同源登记")
     自检 = os.path.abspath(__file__)
     ci = os.path.join(ZHC, ".github", "ci", "arch_check_ci.py")
@@ -1803,12 +1804,13 @@ def c17():
     if 限支 < 2:
         问题.append(f"workflow 只有 {限支} 个触发事件限定 main 分支（push 与 pull_request 都须限定）")
 
-    # ⑧ job 名「可验证子集 N 项」与 RUN 实数一致：名不符实会让人按错的数复核
-    m项 = re.search(r"可验证子集\s*(\d+)\s*项", yml源)
-    if not m项:
-        问题.append("workflow 缺「可验证子集 N 项」声明，CI 实跑项数无从核对")
-    elif int(m项.group(1)) != len(运行):
-        问题.append(f"job 名声明 {m项.group(1)} 项 / RUN 实数 {len(运行)} 项不一致")
+    # ⑧ job 名须是不含项数的固定名：项数一旦写进 job 名，就与 main 分支保护规则的
+    #    必需检查上下文绑死——增减一项而不改名则名实不符，改名则旧上下文永不上报、PR 永久 BLOCKED。
+    if "可验证子集" not in yml源:
+        问题.append("workflow job 名缺「可验证子集」标识，CI 实跑范围无从识别")
+    elif re.search(r"可验证子集\s*\d+\s*项", yml源):
+        问题.append("job 名含项数（可验证子集 N 项）：项数是易变量，写进 job 名会让 main 分支保护的"
+                    "必需检查上下文失配，须改为固定名")
 
     # ⑨ CI 脚本的失败路径必须返回非零：异常分支吞掉即等于该分支永远通过
     if len(re.findall(r"return\s+1\b", ci源)) < 2:
@@ -1834,10 +1836,13 @@ def c17():
                 缺 = "、".join(f"`{k}`" for k in 要)
                 问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
 
+    JOB名 = ("固定（不含项数）"
+             if ("可验证子集" in yml源 and not re.search(r"可验证子集\s*\d+\s*项", yml源))
+             else "异常")
     摘要 = (f"实现 {len(实现)} 项 / main 调用 {len(调用)} 项；"
             f"CI RUN {len(运行)} 项 + SKIP {len(跳过)} 项 = {len(运行集 | 跳过集)} 项，与实现对称差 "
             f"{len(漏跑) + len(多登)} 项；job 名 "
-            f"{('声明 ' + m项.group(1) + ' 项') if m项 else '缺失'}；"
+            f"{JOB名}；"
             f"workflow 触发 {'push+pull_request 限 main' if 限支 >= 2 else '触发段异常'}；"
             f"说明.md 按节同源登记")
     记("C17", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
