@@ -1558,7 +1558,7 @@ def c16():
     """门禁脚本被静默削权时，下游门禁照常「通过」——本项即该空档的封口。
 
     设此项的由来：C01~C15 看的是治理域、契约、冻结档案、发布产物与两个出包脚本，
-    唯独没看「门禁自己」。`githooks/` 下六件是 pre-commit / pre-push 的执行体：
+    唯独没看「门禁自己」。`githooks/` 下七件是 pre-commit / commit-msg / pre-push 的执行体：
     删掉 git 版本闸门、删掉工作区完整性、删掉 50MB 体积闸门、把 core.hooksPath 改回
     默认的 .git/hooks —— 这四种改动都不会让 C01~C15 变红，提交与推送照样放行。
     2026-12-09 那轮「受控文件在工作区无声消失三次、门禁静默失效」正是走的这个空档。
@@ -1571,12 +1571,13 @@ def c16():
     脚本重构但语义在位仍 PASS；反之删防线、把 hooksPath 指回默认、或让防线顺序倒置
     （体积闸门挪到自检之后即失去 fail-fast 意义），一律 FAIL。
     """
-    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下六件齐备、"
+    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下七件齐备、"
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
             "逐段在位、`pre-push` 五道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
-            "2-3 敏感扫描）逐道在位且顺序未倒置、放行标记串齐备；说明.md 按节同源登记")
+            "2-3 敏感扫描）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
+            "放行标记串齐备；说明.md 按节同源登记")
     钩 = os.path.join(ZHC, "githooks")
-    必件 = ("pre-commit", "pre-push", "check-git-version.sh",
+    必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
             "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1")
     缺件 = [n for n in 必件 if not os.path.isfile(os.path.join(钩, n))]
     if 缺件:
@@ -1608,6 +1609,9 @@ def c16():
     推送前 = io.open(os.path.join(钩, "pre-push"), encoding="utf-8", errors="replace").read()
     版本闸 = io.open(os.path.join(钩, "check-git-version.sh"), encoding="utf-8", errors="replace").read()
     完整性 = io.open(os.path.join(钩, "check-worktree-integrity.sh"), encoding="utf-8", errors="replace").read()
+    # 缺件已由上面的 缺件 分支记过 FAIL，这里读空串即可，避免二次抛异常盖掉真正原因
+    提交消息钩 = (io.open(os.path.join(钩, "commit-msg"), encoding="utf-8", errors="replace").read()
+                  if os.path.isfile(os.path.join(钩, "commit-msg")) else "")
 
     # ② 两个被 source 的外部防线件自身得有内容：空文件等于静默放行
     if not re.search(r"\[git-version\]", 版本闸):
@@ -1632,6 +1636,20 @@ def c16():
     # 三处独立拦截都要 exit 1，否则命中后只是打印而不阻断
     if len(re.findall(r"exit\s+1", 提交前)) < 4:
         问题.append("pre-commit 的 exit 1 少于 4 处，疑似有拦截分支只打印不阻断")
+
+    # ③' commit-msg（39.44.26 新增第七件）：提交当场拦提交信息字节，C22 的前移件。
+    #     本项不重复判字节口径（那是 C22 的事），只核「真会拦而且判据没有分叉」：
+    #     a) 必须调 架构自检.py 的 --check-msg —— C22 与钩子共用 校验消息字节()，
+    #        若钩子里另写一份判据，两处迟早分叉，且分叉只在坏提交已生成后才暴露；
+    #     b) fail-closed 分支须齐备（python 缺失 / 判据不通过各一个 exit 1），
+    #        只打印不 exit 等于给坏消息开后门。
+    if not re.search(r"方案/工具/架构自检\.py", 提交消息钩):
+        问题.append("commit-msg 未调用 方案/工具/架构自检.py（C22 判据的单一真源），判据可能已被另写一份")
+    if not re.search(r"--check-msg", 提交消息钩):
+        问题.append("commit-msg 未传 --check-msg：调用的是全量自检或空转，提交当场拦不住消息字节问题")
+    if len(re.findall(r"exit\s+1", 提交消息钩)) < 2:
+        问题.append("commit-msg 的 exit 1 少于 2 处：fail-closed 分支（python 缺失 / 判据不通过）缺一，"
+                    "疑似有分支只打印不阻断")
 
     # ④ pre-push 五道防线 + 放行标记
     道检查 = (
@@ -1680,7 +1698,7 @@ def c16():
                 缺 = "、".join(f"`{k}`" for k in 要)
                 问题.append(f"说明.md 无一节同时登记「{缺}」（关键词散在别处不算登记）")
 
-    摘要 = (f"hooksPath {'生效' if hooks_ok else ('未安装（干净检出态，核 install.ps1 语义）' if hooks_ok is None else '指向异常')}；六件齐备；"
+    摘要 = (f"hooksPath {'生效' if hooks_ok else ('未安装（干净检出态，核 install.ps1 语义）' if hooks_ok is None else '指向异常')}；{len(必件)} 件齐备；"
             f"pre-commit {len(提交前.encode('utf-8'))} B / pre-push {len(推送前.encode('utf-8'))} B；"
             f"防线顺序 {'单调递增' if (not any(v < 0 for v in 序) and 序 == sorted(序)) else '异常'}；"
             f"说明.md 按节同源登记")
@@ -2126,7 +2144,7 @@ def c20():
 
     件 = sorted(f for f in os.listdir(钩目录) if os.path.isfile(os.path.join(钩目录, f)))
     if not 件:
-        问题.append("githooks/ 下无任何文件（C16 判六件齐备，此处无件则口径检查退化）")
+        问题.append("githooks/ 下无任何文件（C16 判七件齐备，此处无件则口径检查退化）")
         记("C20", 条款, "FAIL", "githooks/ 为空", "；".join(问题))
         return
     rels = ["githooks/" + f for f in 件]
@@ -2274,6 +2292,78 @@ def c21():
     记("C21", 条款, "FAIL" if 问题 else "PASS", 摘要,
        "；".join(问题) if 问题 else "；".join(明细))
 
+# ------------------------------------------- 提交信息字节判据（C22 与 commit-msg 共用）
+# 单一真源：C22 判「已入库的 HEAD 消息」，githooks/commit-msg 判「提交当场的消息文件」，
+# 两处必须是同一套判据。若各写一份，必然出现「提交时放行、推送时才拦」或反过来的分叉，
+# 而这类分叉只在坏提交已经生成后才暴露，等于白拦一次。
+# 故判据只在此实现一次，两处都调它；改动判据也只需改这一处。
+BOM = b"\xef\xbb\xbf"
+
+
+def 校验消息字节(消, 标称):
+    """核对提交消息原始字节，返回 (问题列表, 摘要片段)；问题列表为空即合规。
+
+    参数 消 是「消息体」原始字节：判 HEAD 时取 `git cat-file commit HEAD` 里首个空行
+    之后的部分；commit-msg 钩子则直接取 `$1` 文件全字节（该时点文件里只有作者消息与
+    以 `#` 开头的 git 注释，尚未生成 commit 头）。全程不做解码后校验、不 rstrip——
+    判的就是落盘字节本身。
+
+    判据四条（与 C22 条款一一对应，不在此处另立口径）：
+    ① 不得以 UTF-8 BOM 开头；② 不得含 CR；③ subject（首个 `\\n` 之前）strip 后非空
+    且不以空白字节开头；④ subject 不超过 100 字符。
+    """
+    问题 = []
+    行集 = 消.split(b"\n")
+    首 = 行集[0] if 行集 else b""
+    首字 = 首.decode("utf-8", "replace")
+    有BOM = 消.startswith(BOM)
+    CR数 = 消.count(b"\r")
+
+    if 有BOM:
+        问题.append(f"{标称} 的提交消息以 UTF-8 BOM 开头（EF BB BF）：`git log` 首字符带不可见 "
+                    f"U+FEFF，按 subject 前缀匹配的台账核对与发布脚本在该提交上断链，"
+                    f"成因多为 PowerShell `Out-File -Encoding utf8` / `Encoding::UTF8` 写消息文件")
+    if CR数:
+        问题.append(f"{标称} 的提交消息含 {CR数} 处 CR（0x0D）：CRLF 写消息会使入库消息"
+                    f"每行尾带不可见回车符，`rebase` / `format-patch` / `--oneline` 的 "
+                    f"subject 比较随之错位")
+    if not 首.strip():
+        问题.append(f"{标称} 的 subject 为空：`--oneline` 中显示为空白行，按 subject 定位的检索失效")
+    elif 首[:1] in (b" ", b"\t"):
+        问题.append(f"{标称} 的 subject 以空白字节开头：多为消息模板首行空行或缩进所致")
+    if len(首字) > 100:
+        问题.append(f"{标称} 的 subject 长 {len(首字)} 字符，超过 100：多处按宽度截断显示，"
+                    f"按 subject 定位日志与 39.44 台账核对会失配")
+
+    摘要 = f"BOM={有BOM} CR={CR数} subject={len(首字)}字 「{首字[:40]}」"
+    return 问题, 摘要
+
+
+def 检查消息文件(路径):
+    """commit-msg 钩子入口：只跑上条判据，不跑其余检查项（钩子内要快，不重跑 22 项）。
+
+    退出码 0 放行 / 1 拦截，与门禁其余部分同为 fail-closed：读不到消息文件、
+    路径缺失一律拦下，不放行「判不了就当合规」。
+    """
+    标 = "提交消息文件"
+    if not 路径:
+        print("[commit-msg] 未收到消息文件路径（钩子调用异常），按 fail-closed 拒绝本次提交。")
+        return 1
+    try:
+        原 = io.open(路径, "rb").read()
+    except OSError as 异:
+        print(f"[commit-msg] 读不到消息文件 {路径}：{异}（按 fail-closed 拒绝本次提交）")
+        return 1
+    问题, 摘要 = 校验消息字节(原, 标)
+    if 问题:
+        print(f"  证据：{摘要}")
+        for x in 问题:
+            print(f"  - {x}")
+        return 1
+    print(f"[commit-msg] 提交信息字节口径通过（{摘要}）")
+    return 0
+
+
 def c22():
     """提交信息是入库记录里唯一「人写的、机器从不读」的字节串：C21 管住了 githooks 文件的
     BOM 与 UTF-8 合法性，提交消息这一层此前零覆盖——而它的写盘路径恰恰最容易带上 BOM。
@@ -2295,23 +2385,27 @@ def c22():
     ④ subject 长度不超过 100 字符：超长 subject 在各处被截断显示，按 subject 定位的日志检索
        与 39.44 台账核对会失配。
 
-    覆盖面边界，必须写清，否则会被误读成「提交当场就被拦」：
+    覆盖面边界与拦截面，必须写清，否则会被误读成「只判 tip 所以等于没拦」：
     - 只判 tip（HEAD 这一条），不溯及既往。历史提交不可改写，把判据做成全历史扫描，立刻会
       在本仓已有提交上制造一堆无法修复的假红项——这与 C18「不得为凑绿改写留档库」同一立场。
-    - pre-commit 阶段拦不住：那时消息还没生成（其载体是 commit-msg 钩子的 `$1`）。本项落在
-      自检里，而 pre-push 防线 2-1 会调本脚本，故**坏提交永远推不出去**，本地 `--amend` 即可
-      修正，成本极低；这才是本项真正的拦截面。
+    - 拦截面分两层，判据同一份（校验消息字节()）：
+      a) githooks/commit-msg（2.14 新增第七件）在「消息已生成、提交对象尚未创建」时调本脚本
+         的 `--check-msg` 入口，坏消息**进不了本地历史**，当场就被拒，无需事后 --amend；
+      b) pre-push 防线 2-1 调本脚本时再判一次作为兜底——本地钩子可被 `--no-verify` 绕过，
+         末端门禁仍要在场。两层是「前移拦 + 末端兜」，不是二选一。
+    - 本轮之前（C22 落地当轮）只有 (b)：加 (a) 需新增 githooks 第七件，牵动 C16（件数口径）、
+      C20（新增件须纳入 eol 声明）、C21（新增件须归属 sh/ps1 编码口径）三处判据同时改，
+      故拆成两轮落地，先建末端门禁、再前移时机，避免一次改出两处漂移。
     - CI 侧 HEAD 可能是 GitHub 合成的 merge 提交（消息由平台生成、必然干净），故 CI 判的是
-      「平台合成件」而非作者提交——不必因此判 SKIP，本地侧的 pre-push 已覆盖作者提交。
-    未做 commit-msg 钩子：那需要新增 githooks 第七件，牵动 C16（六件口径）、C20（新增件须纳
-    入 eol 声明）、C21（新增件须归属 sh/ps1 编码口径）三处判据同时改，属另一轮独立动作；
-    本轮先用末端门禁封口，把「改三处判据」与「加一条检查」分开落地，避免一次改出两处漂移。
+      「平台合成件」而非作者提交——不必因此判 SKIP，本地侧的 commit-msg 与 pre-push 已覆盖。
     """
     条款 = ("提交信息字节口径 ≡ 入库记录：`HEAD` 提交消息不得以 UTF-8 BOM 开头（`git log` "
             "首字符带 U+FEFF，按 subject 前缀匹配的台账核对与发布脚本在该提交上断链）、"
             "不得含 CR（CRLF 写消息致 subject 比较错位）、subject 须非空且不以空白开头、"
             "长度不超过 100 字符；只判 tip 不溯及既往（历史提交不可改写，全历史扫描只会制造"
-            "不可修复的假红项），拦截面在 pre-push 防线 2-1 调本脚本之时")
+            "不可修复的假红项）；拦截面分两层且判据同一份——`githooks/commit-msg` 在提交当场"
+            "调 `--check-msg` 拦截（坏消息进不了本地历史），`pre-push` 防线 2-1 调本脚本兜底"
+            "（防 `--no-verify` 绕过）")
 
     问题, 明细 = [], []
     try:
@@ -2332,34 +2426,16 @@ def c22():
     except Exception:
         短 = "HEAD"
 
-    BOM = b"\xef\xbb\xbf"
     头, 隔, 消 = 原.partition(b"\n\n")
     if not 隔:
         问题.append("commit 对象解析异常：头部与消息之间未找到空行分隔")
         消 = b""
 
-    if 消.startswith(BOM):
-        问题.append(f"{短} 的提交消息以 UTF-8 BOM 开头（EF BB BF）：`git log` 首字符带不可见 "
-                    f"U+FEFF，按 subject 前缀匹配的台账核对与发布脚本在该提交上断链，"
-                    f"成因多为 PowerShell `Out-File -Encoding utf8` / `Encoding::UTF8` 写消息文件")
-    CR数 = 消.count(b"\r")
-    if CR数:
-        问题.append(f"{短} 的提交消息含 {CR数} 处 CR（0x0D）：CRLF 写消息会使入库消息"
-                    f"每行尾带不可见回车符，`rebase` / `format-patch` / `--oneline` 的 "
-                    f"subject 比较随之错位")
-
-    首 = 消.split(b"\n", 1)[0]
-    首字 = 首.decode("utf-8", "replace")
-    if not 首.strip():
-        问题.append(f"{短} 的 subject 为空：`--oneline` 中显示为空白行，按 subject 定位的检索失效")
-    elif 首[:1] in (b" ", b"\t"):
-        问题.append(f"{短} 的 subject 以空白字节开头：多为消息模板首行空行或缩进所致")
-    if len(首字) > 100:
-        问题.append(f"{短} 的 subject 长 {len(首字)} 字符，超过 100：多处按宽度截断显示，"
-                    f"按 subject 定位日志与 39.44 台账核对会失配")
-
-    明细.append(f"{短}: BOM={消.startswith(BOM)} CR={CR数} "
-                f"subject={len(首字)}字 「{首字[:40]}」")
+    # 判据本体在 校验消息字节()，与 githooks/commit-msg 同一实现：本项判已入库的 HEAD，
+    # 钩子判提交当场的消息文件，两处只可能口径一致，不会各写一份后悄悄分叉。
+    子问题, 子摘要 = 校验消息字节(消, 短)
+    问题 += 子问题
+    明细.append(f"{短}: {子摘要}")
     摘要 = ("HEAD 提交消息取原始字节核 BOM / CR / subject 空值·前导空白·长度；"
             + ("字节口径干净" if not 问题 else f"存在 {len(问题)} 处偏差"))
     记("C22", 条款, "FAIL" if 问题 else "PASS", 摘要,
@@ -2399,5 +2475,17 @@ def main():
     return 1 if fails else 0
 
 
+def _入口():
+    """CLI 入口分流：`--check-msg <消息文件>` 只跑提交消息字节判据，其余参数跑全量自检。
+
+    分流的原因：githooks/commit-msg 每次提交都要跑，钩子里不该为了一条判据重跑 22 项；
+    而判据本体仍是 校验消息字节() 那一份，与 C22 判 HEAD 同源，不存在第二套口径。
+    """
+    if "--check-msg" in sys.argv:
+        i = sys.argv.index("--check-msg")
+        return 检查消息文件(sys.argv[i + 1] if i + 1 < len(sys.argv) else "")
+    return main()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_入口())
