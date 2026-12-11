@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 
 ZHC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .../output/zhc
@@ -1848,8 +1849,120 @@ def c17():
     记("C17", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
 
 
+# ------------------------------------------- C18 squash 前留档分支与说明.md 同源
+def c18():
+    """squash 合并把特性分支的全部提交压成一个新提交，原分支再删掉，历史就只剩 merge base 一个点。
+    39.44.14 起定下「合并前把特性分支推入备份裸库 `zhc-mirror.git` 的 `pre-squash/<版本>`」这条惯例，
+    但惯例只是人手动作——漏塞一个版本，事后没有任何机械证据能发现：本地看不出、CI 也看不出，
+    要到某天需要回溯「那一版到底改了哪几行」时才发现留档是空的。
+
+    本项即该空档的封口，判据全部从两处实物现读（裸库 refs、`分发/说明.md` 小节），不硬编码版本清单：
+    ① 分支名须合 `pre-squash/39.44.<序号>[字母][-序号]` 口径，命名一乱则按版本检索即失效；
+    ② 每个分支的版本基准须在说明.md 有**小节标题**登记（正文里提一句不算，散落关键词同样不算）；
+    ③ 反向堵漏：说明.md 里带 PR 引用（`PR #N` 或 `(#N)`）的版本小节，必须在裸库有对应留档分支——
+       这一条才是真正拦住「合并了但忘了塞留档」的方向，②只管「塞了有没有写说明」；
+    ④ 各分支须指向可达提交且互不重复，重复指向说明同一版本被塞了两遍，留档台账名不副实；
+    ⑤ 提交信息含版本标签者单列 WARN 而非 FAIL：tip 常是合并当天追加的修正提交（消息写的是修了什么），
+       版本标签留在更早的提交里，把这条判成 FAIL 等于逼人事后改写留档库、污染证据。
+
+    边界说明：裸库是库外留存件，克隆本仓库不附带。裸库不在本机时本项降为 WARN 并说明，
+    不判 FAIL——门禁不能因为「这台机器没装留档库」就把推送拦死；但在本机（pre-push 钩子侧）它必须为真。
+    """
+    条款 = ("squash 前留档分支台账与说明.md 同源：备份裸库 `pre-squash/` 下分支名须合 "
+            "`39.44.<序号>[字母][-序号]` 口径、各自指向可达提交且互不重复、每个分支的版本基准须在 "
+            "`分发/说明.md` 有对应小节标题登记、说明.md 中带 PR 引用的版本小节必须在裸库有留档分支"
+            "（反向堵漏）；分支提交信息含版本标签者单列 WARN（tip 常为合并当天追加的修正提交，"
+            "不得因此改写留档库）")
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    镜像 = (os.environ.get("ZHC_MIRROR")
+          or os.path.join(os.path.dirname(ZHC), os.path.basename(ZHC) + "-mirror.git"))
+    if not os.path.isdir(镜像):
+        记("C18", 条款, "WARN",
+          "备份裸库不在本机：" + 镜像 + "（留档台账无从核验，但非库内缺陷）",
+          "裸库属库外留档件，克隆本仓库不附带；缺失只降 WARN，不阻断推送")
+        return
+
+    def 取(*参数):
+        完成 = subprocess.run(["git", "--git-dir", 镜像] + list(参数),
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return 完成.returncode, 完成.stdout
+
+    def 基准(名):
+        命 = re.match(r"(39\.44\.\d+)", 名)
+        return 命.group(1) if 命 else ""
+
+    码, 出 = 取("for-each-ref", "--format=%(refname:short)", "refs/heads/pre-squash")
+    if 码 != 0:
+        记("C18", 条款, "FAIL",
+          "备份裸库不可读（`git for-each-ref` 非零退出），留档台账无从核验",
+          (出 or "").strip()[:300] or "退出码 " + str(码))
+        return
+    分支 = [x.split("pre-squash/", 1)[1] for x in 出.strip().split("\n") if x.strip()]
+
+    问题 = []
+    if not 分支:
+        问题.append("裸库 pre-squash/ 下无任何留档分支（squash 后台账为空，历史不可回溯）")
+    for 名 in 分支:
+        if not re.fullmatch(r"39\.44\.\d+[a-z]?(?:-\d+)?", 名):
+            问题.append(f"留档分支名不合口径「{名}」（应为 39.44.<序号>[字母][-序号]）")
+
+    标题基准, 需留档 = set(), set()
+    if not os.path.isfile(说明):
+        问题.append("分发/说明.md 缺失，留档分支无登记处")
+    else:
+        文 = io.open(说明, encoding="utf-8").read()
+        for 行 in re.findall(r"^#{2,6}\s.*$", 文, re.M):
+            标题基准.update(基准(t) for t in re.findall(r"39\.44\.\d+[a-z]?(?:-\d+)?", 行))
+        标题基准.discard("")
+        起集 = [m.start() for m in re.finditer(r"^#{2,6} ", 文, re.M)]
+        for 起, 止 in zip(起集, 起集[1:] + [len(文)]):
+            块 = 文[起:止]
+            题 = 块.split("\n", 1)[0]
+            # 判据精确化（2026-12-11 实现期实测到的一次误判）：节内叙述历史时会把上一轮的
+            # 「`PR #91`」写进来，若原样参与匹配，新节就会被当成「本节合并记录」而要求它有留档分支，
+            # 于是为凑绿只能去改说明.md 措辞——那正是本项要防的方向。故先剥离围栏块与行内代码，
+            # 只把正文里裸写的 PR 引用当作本节合并记录。
+            净 = re.sub(r"```.*?```", " ", 块, flags=re.S)
+            净 = re.sub(r"`[^`\n]*`", " ", 净)
+            if re.search(r"39\.44\.\d+", 题) and (
+                    re.search(r"PR\s*#\d+", 净) or re.search(r"\(#\d+\)", 净)):
+                需留档.update(基准(t) for t in re.findall(r"39\.44\.\d+[a-z]?(?:-\d+)?", 题))
+        需留档.discard("")
+    分支基准 = {基准(n) for n in 分支 if 基准(n)}
+    缺登记 = [n for n in 分支 if 基准(n) and 基准(n) not in 标题基准]
+    漏留档 = sorted(需留档 - 分支基准)
+    for 名 in 缺登记:
+        问题.append(f"留档分支 pre-squash/{名} 在说明.md 无对应小节标题（留档了但没登记，事后按版本查不到）")
+    for 标 in 漏留档:
+        问题.append(f"说明.md 的 {标} 小节带 PR 引用，但裸库无 pre-squash 留档分支"
+                    f"（合并了却没塞留档，squash 后该版历史已不可回溯）")
+
+    指向, 无标签 = {}, []
+    for 名 in 分支:
+        码2, 摘 = 取("rev-parse", "refs/heads/pre-squash/" + 名)
+        if 码2 != 0:
+            问题.append(f"留档分支指向不可达对象「pre-squash/{名}」")
+            continue
+        指向.setdefault(摘.strip(), []).append(名)
+        码3, 日志 = 取("log", "--format=%s", "refs/heads/pre-squash/" + 名)
+        if 码3 == 0 and 基准(名) and 基准(名) not in 日志:
+            无标签.append(名)
+    for 币, 组 in 指向.items():
+        if len(组) > 1:
+            问题.append("多个留档分支指向同一提交（重复留档）：" + "、".join(sorted(组)) + " → " + 币[:8])
+
+    摘要 = (f"留档分支 {len(分支)} 个 / 指向互异 {len(指向)} 个；"
+            f"说明.md 按节登记 {len(分支) - len(缺登记)}/{len(分支)}；"
+            f"反向需留档 {len(需留档)} 节、缺 {len(漏留档)}；"
+            f"提交标签同源 {len(分支) - len(无标签)}/{len(分支)}"
+            + ("（" + "、".join(无标签) + " 的 tip 为合并当天追加的修正提交，消息不含版本标签）" if 无标签 else ""))
+    判定 = "FAIL" if 问题 else ("WARN" if 无标签 else "PASS")
+    记("C18", 条款, 判定, 摘要, "；".join(问题) if 问题 else
+       ("留档分支台账自洽；如出现反向缺件或重复指向，本条即变红"))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

@@ -3,7 +3,8 @@
 
 C02 / C08 / C10 / C12 依赖体积较大的发布产物（.vsix、分发/ 二进制、壳件副本、
 训练产物等），按既定 .gitignore 口径不入库，GitHub 侧无实物可核，故跳过；
-这四项由本地 pre-commit / pre-push 钩子在完整工作区执行。
+C18 依赖库外的备份裸库 zhc-mirror.git，干净检出环境同样没有；
+这五项由本地 pre-commit / pre-push 钩子在完整工作区执行。
 不做任何源码改写，只调用 方案/工具/架构自检.py 中已实现的检查函数。
 """
 import importlib.util
@@ -19,6 +20,7 @@ SKIP = [
     ("C08", "冻结台账与配套件指纹逐件相符", "配套件含不入库产物"),
     ("C10", "发布产物体核验（.vsix 内容与版本同号）", ".vsix 按口径不入库"),
     ("C12", "对外交付清单与分发/ 实物一一对应", "分发/ 二进制按口径不入库"),
+    ("C18", "squash 前留档分支台账与说明.md 同源", "依赖库外备份裸库 zhc-mirror.git，CI 侧无该目录"),
 ]
 
 
@@ -49,7 +51,7 @@ def main():
     print("=" * 96)
     print("合计 %d 项：PASS %d / WARN %d / FAIL %d"
           % (len(res), len(res) - len(fails) - len(warns), len(warns), len(fails)))
-    print("CI 跳过 %d 项（产物不入库，由本地钩子覆盖）：" % len(SKIP))
+    print("CI 跳过 %d 项（产物不入库或依赖库外件，由本地钩子覆盖）：" % len(SKIP))
     for 编号, 条款, 原因 in SKIP:
         print("  - %s %s —— %s" % (编号, 条款, 原因))
     if fails:
