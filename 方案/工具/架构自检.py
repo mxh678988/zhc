@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C25。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C26。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -1573,8 +1573,8 @@ def c16():
     """
     条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下七件齐备、"
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
-            "逐段在位、`pre-push` 五道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
-            "2-3 敏感扫描）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
+            "逐段在位、`pre-push` 六道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
+            "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
             "放行标记串齐备；说明.md 按节同源登记")
     钩 = os.path.join(ZHC, "githooks")
     必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
@@ -1651,7 +1651,7 @@ def c16():
         问题.append("commit-msg 的 exit 1 少于 2 处：fail-closed 分支（python 缺失 / 判据不通过）缺一，"
                     "疑似有分支只打印不阻断")
 
-    # ④ pre-push 五道防线 + 放行标记
+    # ④ pre-push 六道防线 + 放行标记
     道检查 = (
         ("防线 2-0 版本闸门", r'\.\s*"\$root/githooks/check-git-version\.sh"'),
         ("防线 2-0b 工作区完整性", r'\.\s*"\$root/githooks/check-worktree-integrity\.sh"'),
@@ -1660,6 +1660,11 @@ def c16():
         ("防线 2-3 敏感路径", r"sens_path="),
         ("防线 2-3 密钥特征", r"sens_key="),
         ("防线 2-3 结构特征", r"sens_shape="),
+        ("防线 2-4 留档分支识别", r'refs/heads/pre-squash/\*\)\s*ver='),
+        ("防线 2-4 版本标签剥取", r"\$\{remote_ref#refs/heads/pre-squash/\}"),
+        ("防线 2-4 tip 标签比对与拒绝", r'\*"\$ver"\*\)\s*;;[\s\S]{0,900}?status=1'),
+        ("防线 2-0c 删除预演清单", r'export\s+ZHC_PREPUSH_DROP='),
+        ("推送清单单次读取", r"PUSH_LIST=\$\(cat\)"),
         ("自检通过标记", r"\[pre-push\]\s*架构自检通过。"),
         ("推送放行标记", r"\[pre-push\]\s*门禁全部通过，放行推送。"),
     )
@@ -1673,14 +1678,30 @@ def c16():
         "版本闸门": 推送前.find("check-git-version.sh"),
         "完整性": 推送前.find("check-worktree-integrity.sh"),
         "自检": 推送前.find("方案/工具/架构自检.py"),
+        # 锚在本段首行注释，不能锚 `refs/heads/pre-squash/`：2-0c 的删除预演清单里也出现同一
+        # ref 前缀（位置在自检之前），按它算位置会把顺序误判成倒置
+        "留档标签": 推送前.find("防线 2-4"),
         "体积闸门": 推送前.find("git rev-list --objects"),
         "敏感扫描": 推送前.find("sens_path="),
     }
-    序 = [位序[k] for k in ("版本闸门", "完整性", "自检", "体积闸门", "敏感扫描")]
+    序 = [位序[k] for k in ("版本闸门", "完整性", "自检", "留档标签", "体积闸门", "敏感扫描")]
     if any(v < 0 for v in 序):
         问题.append("pre-push 防线位置解析失败，无法核对顺序")
     elif 序 != sorted(序):
         问题.append("pre-push 防线顺序倒置：" + " → ".join(位序.keys()) + " 应严格递增")
+
+    # ⑦ 推送清单只读一次（2026-12-12 加固）
+    #    stdin 是流：两三道防线各自 `while read` 时，先读的把流吃干，后跑的防线读到空串 →
+    #    分支一个都进不了循环 → 静默放行，而且日志还是全绿。这种失效无任何外部症状，
+    #    只能在结构上判：清单单次落盘 + 各防线 here-doc 迭代；且不得用管道迭代
+    #    （`| while read` 的循环体在子 shell，内里 status=1 传不回父 shell，等于只打印不阻断）。
+    here = len(re.findall(r"done\s*<<EOF", 推送前))
+    if here < 3:
+        问题.append(f"pre-push 只有 {here} 处 `done <<EOF`（应 ≥3：2-0c 删除预演 / 2-4 留档标签 / "
+                    "2-2 体积与敏感）：各防线各读一次 stdin 会让后跑的防线读到空、静默放行")
+    if re.search(r"\|\s*while\s+read", 推送前):
+        问题.append("pre-push 以管道迭代推送清单：循环体落在子 shell，status=1 传不回父 shell，"
+                    "门禁退化为只打印不阻断")
 
     # ⑥ 说明.md 按节同源登记（关键词散在别处不算登记）
     说明 = os.path.join(ZHC, "分发", "说明.md")
@@ -1917,8 +1938,21 @@ def c18():
         return
     分支 = [x.split("pre-squash/", 1)[1] for x in 出.strip().split("\n") if x.strip()]
 
+    # 终态预演（2026-12-12）：本项判的是裸库「现状」，而 pre-push 跑在本项之前裸库尚未变更。
+    # 一旦裸库里多出一个未登记的分支（误推，或有人 --no-verify 绕过 2-4 直推），本项即判 FAIL，
+    # 于是连「删掉它」的那次推送也会被同一条判据拦下——门禁自锁，只剩 --no-verify 一条路，
+    # 等于逼人长期开洞。故 pre-push 的防线 2-0c 把本次待删的 refs/heads/pre-squash/* 经
+    # 环境变量 ZHC_PREPUSH_DROP 传入，本项按终态（该分支已不存在）判。
+    # 只对「删除」生效，不提供任何「忽略某分支」能力，避免演化成绕过开关。
+    待删 = {x.strip().split("pre-squash/", 1)[1]
+            for x in os.environ.get("ZHC_PREPUSH_DROP", "").split(",")
+            if "pre-squash/" in x}
+    待删 &= set(分支)
+    if 待删:
+        分支 = [n for n in 分支 if n not in 待删]
+
     问题 = []
-    if not 分支:
+    if not 分支 and not 待删:
         问题.append("裸库 pre-squash/ 下无任何留档分支（squash 后台账为空，历史不可回溯）")
     for 名 in 分支:
         if not re.fullmatch(r"39\.44\.\d+[a-z]?(?:-\d+)?", 名):
@@ -1969,7 +2003,9 @@ def c18():
         if len(组) > 1:
             问题.append("多个留档分支指向同一提交（重复留档）：" + "、".join(sorted(组)) + " → " + 币[:8])
 
-    摘要 = (f"留档分支 {len(分支)} 个 / 指向互异 {len(指向)} 个；"
+    摘要 = (f"留档分支 {len(分支)} 个"
+            + (f"（已按终态预演扣除本次待删 {len(待删)} 个）" if 待删 else "")
+            + f" / 指向互异 {len(指向)} 个；"
             f"说明.md 按节登记 {len(分支) - len(缺登记)}/{len(分支)}；"
             f"反向需留档 {len(需留档)} 节、缺 {len(漏留档)}；"
             f"提交标签同源 {len(分支) - len(无标签)}/{len(分支)}"
@@ -2732,8 +2768,124 @@ def c25():
              ("；".join(明细[:6]) + ("…" if len(明细) > 6 else ""))))
 
 
+def c26():
+    """留档分支台账清单 ≡ 裸库实物：把「留档只在裸库里有」改成「清单入库、可离线重建」。
+
+    设此项的由来（2026-12-12）：39.44.29 收口后，备份裸库 `pre-squash/` 下 10 个新分支里有 9 个
+    ref 消失（loose refs 只剩 `refs/heads/main`、packed-refs 停在 12-11 10:29），而 C18 只会报
+    「反向需留档 11 节、缺 9」——它说得出「少了几个」，说不出「少的是哪几个、原本指向哪个提交、
+    怎么复原」。当时只能靠 `git fsck --unreachable` 从悬空对象里按 subject 逐个比对捞回来，
+    恢复凭据是「悬空对象还没被 gc 吃掉」这一运气，不是制度。
+
+    故把留档台账从「裸库独有」改成「库内清单 + 裸库实物」双份：
+      ① 清单 `方案/基线数据/留档台账.json` 登记 分支名 → tip sha，入库随版本走、克隆即带；
+      ② 裸库 ref 一旦丢失，按清单逐条 `update-ref` 即可复原，不必再赌悬空对象还在；
+      ③ 两者分叉即判：清单有而裸库无（ref 丢失）判 FAIL 并附现成的恢复命令；裸库有而清单无
+         （新留档尚未补登）只判 WARN——判 FAIL 会让「推新留档」那一次推送被本项自己拦死（自锁）。
+
+    边界：裸库不在本机（CI、新克隆）时本项照跑，只判清单口径与说明.md 同源、不判实物。这正是
+    C18 的盲区——C18 依赖裸库，离开本机只能降 WARN；清单在库里，任何时候都能核。
+    """
+    条款 = ("留档分支台账清单 ≡ 裸库实物：`方案/基线数据/留档台账.json` 逐个登记 `pre-squash/` "
+            "分支的 tip sha，作为裸库 refs 丢失后的离线重建凭据；清单键须合 `39.44.<序号>[字母][-序号]` "
+            "口径、sha 为 40 位小写十六进制且互不重复、每个版本须在 `分发/说明.md` 有版本小节标题；"
+            "裸库在本机时与实物双向核对：清单有而裸库无（ref 丢失）判 FAIL 并给出 `update-ref` 恢复命令，"
+            "裸库有而清单无（新留档未补登）判 WARN")
+    台账文件 = os.path.join(基线目录, "留档台账.json")
+    if not os.path.isfile(台账文件):
+        记("C26", 条款, "FAIL",
+          "方案/基线数据/留档台账.json 缺失（留档只剩裸库一份，ref 一丢就无从复原）",
+          "本清单是库内唯一的重建凭据，缺失等同于没有台账")
+        return
+    try:
+        册 = json.load(io.open(台账文件, encoding="utf-8"))
+    except Exception as 错:
+        记("C26", 条款, "FAIL", "留档台账.json 无法解析为 JSON", str(错)[:300])
+        return
+    条目 = 册.get("分支") if isinstance(册, dict) else None
+    if not isinstance(条目, dict) or not 条目:
+        记("C26", 条款, "FAIL", "留档台账.json 无可用的「分支」映射",
+          '期望形态 {"分支": {"39.44.29": "<40 位 sha>"}}，实得 ' + str(type(条目).__name__))
+        return
+
+    def 基准(名):
+        命 = re.match(r"(39\.44\.\d+)", str(名))
+        return 命.group(1) if 命 else ""
+
+    问题, 摘要 = [], []
+    版式 = re.compile(r"39\.44\.\d+[a-z]?(?:-\d+)?")
+    坏键 = sorted(k for k in 条目 if not 版式.fullmatch(str(k)))
+    if 坏键:
+        问题.append("台账键不合口径（应为 39.44.<序号>[字母][-序号]）：" + "、".join(坏键))
+    坏值 = sorted(k for k, v in 条目.items()
+                if not (isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v)))
+    if 坏值:
+        问题.append("台账 sha 非 40 位小写十六进制：" + "、".join(坏值))
+    合法 = {str(k): v for k, v in 条目.items()
+            if str(k) not in 坏键 and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v)}
+
+    反查 = {}
+    for 键, 值 in 合法.items():
+        反查.setdefault(值, []).append(键)
+    for 值, 键组 in sorted(反查.items()):
+        if len(键组) > 1:
+            问题.append("台账内多个分支登记同一提交（重复留档）：" + "、".join(sorted(键组))
+                      + " → " + 值[:8])
+
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    标题基准, 缺登 = set(), []
+    if not os.path.isfile(说明):
+        问题.append("分发/说明.md 缺失，台账分支的版本无登记处")
+    else:
+        文 = io.open(说明, encoding="utf-8").read()
+        for 行 in re.findall(r"^#{2,6}\s.*$", 文, re.M):
+            标题基准.update(re.findall(r"39\.44\.\d+", 行))
+        缺登 = sorted(k for k in 合法 if 基准(k) not in 标题基准)
+        for 键 in 缺登:
+            问题.append("台账分支 " + 键 + " 在说明.md 无对应版本小节标题"
+                      "（分支登记在案却查不到它的版本记录）")
+
+    镜像 = (os.environ.get("ZHC_MIRROR")
+          or os.path.join(os.path.dirname(ZHC), os.path.basename(ZHC) + "-mirror.git"))
+    未登 = []
+    if os.path.isdir(镜像):
+        完成 = subprocess.run(["git", "--git-dir", 镜像, "for-each-ref",
+                             "--format=%(refname:short) %(objectname)", "refs/heads/pre-squash"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if 完成.returncode != 0:
+            摘要.append("备份裸库存在但不可读（git for-each-ref 非零退出），本项降级为只核清单口径")
+        else:
+            实物 = {}
+            for 行 in 完成.stdout.strip().splitlines():
+                段 = 行.split()
+                if len(段) == 2 and "pre-squash/" in 段[0]:
+                    实物[段[0].split("pre-squash/", 1)[1]] = 段[1]
+            丢失 = sorted(set(合法) - set(实物))
+            挪动 = sorted(k for k in set(合法) & set(实物) if 合法[k] != 实物[k])
+            未登 = sorted(set(实物) - set(合法))
+            if 丢失:
+                命令 = "；".join("git --git-dir " + 镜像 + " update-ref refs/heads/pre-squash/"
+                                + k + " " + 合法[k] for k in 丢失[:3])
+                问题.append("台账在案而裸库已无此 ref（留档丢失，squash 后该版历史不可回溯）："
+                          + "、".join(丢失) + "；按台账复原：" + 命令
+                          + ("；其余同理" if len(丢失) > 3 else ""))
+            if 挪动:
+                问题.append("留档分支 tip 与台账不符（分支被挪动或改写，台账证据失真）：" + "、".join(挪动))
+            摘要.append("裸库实物 " + str(len(实物)) + " 个 / 台账在案 " + str(len(合法)) + " 个")
+    else:
+        摘要.append("备份裸库不在本机，只核清单口径与说明.md 同源（C18 在此只能降 WARN，本项照判）")
+
+    摘要.insert(0, "说明.md 版本标题基准 " + str(len(标题基准)) + " 个 / 缺登记 "
+                + str(len(缺登)) + " 个")
+    if 未登:
+        摘要.append("裸库有台账未登记 " + str(len(未登)) + " 个（" + "、".join(未登)
+                  + "），下次 docs 提交补登")
+    判定 = "FAIL" if 问题 else ("WARN" if 未登 else "PASS")
+    记("C26", 条款, 判定, "；".join(摘要), "；".join(问题))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
