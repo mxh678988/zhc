@@ -1,4 +1,4 @@
-# ZHC 门禁钩子安装脚本（新克隆 / 换机后一键重建）
+﻿# ZHC 门禁钩子安装脚本（新克隆 / 换机后一键重建）
 # 作用：把 git 的钩子目录指向库内正本 githooks/，使两道门禁随仓库版本管理。
 # 用法：powershell -ExecutionPolicy Bypass -File githooks/install.ps1
 #       powershell -ExecutionPolicy Bypass -File githooks/install.ps1 -InstallRefGuards

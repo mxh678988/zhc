@@ -2185,8 +2185,98 @@ def c20():
        ("；".join(建议) if 建议 else "；".join(明细)))
 
 
+def c21():
+    """门禁脚本的字节编码是第二层隐性契约：C20 管住了「行尾怎么落盘」，编码层无人管。
+
+    与 C20 同族、不重叠：C20 用 `git check-attr` 判 eol（CR / LF），本项判 BOM 与 UTF-8
+    合法性（首字节有无 EF BB BF、字节序列能否解码）。两类缺陷表现同一症状——「钩子在位、
+    语义完整、本地全绿，换台机器就不拦」，但成因与修法完全不同，缺一条就是留一个盲区。
+
+    2026-12-11 实测到的现状：`githooks/` 六件全部无 BOM 且含大量中文。本机系统 ACP 为
+    cp65001（已开「使用 Unicode UTF-8 提供全球语言支持」），故无 BOM 也正常解码——用最小
+    复现件（同内容有 BOM / 无 BOM 各一份）交 PowerShell 5.1 执行，两版 stdout 字节完全一致，
+    即本机不可复现故障。这正是危险之处：`install.ps1` 自述用途是「新克隆 / 换机后一键重建」，
+    而默认中文 Windows 的 ACP 是 cp936，PS 5.1 读无 BOM 的 UTF-8 脚本会按 GBK 逐字节解码，
+    中文提示全变乱码；更远的坑是——一旦有人在这类脚本里写下中文字符串比较、中文路径或中文
+    正则，逻辑会静默失效且不报错，只剩「门禁跑了、但判据不是原来那条」。arch 体系以往所有
+    检查都止于「文件在不在、语义全不全」，字节层谁都没管，本项即该空档的封口。
+
+    三条判据，全部直接读工作区字节，不经 git、不硬编码文件数：
+    ① `githooks/` 下每个文件须是合法 UTF-8：解码失败即 FAIL——各工具读到坏字节会静默替换成
+       U+FFFD，中文提示与字符串比较随之失真，且不会有任何报错；
+    ② 含非 ASCII 的 `*.ps1` 须以 UTF-8 BOM 开头：BOM 是 PS 5.1 认定「此件按 UTF-8 解码」的
+       唯一标记，缺它就把解码方式交给各机 ACP；
+    ③ sh 执行件（无扩展名或 `.sh`）不得带 BOM，且首行须为 `#!` shebang：BOM 会挡在 shebang
+       之前，内核据首两字节判解释器，结果是「钩子存在、权限正确、但从不执行」；既非 ps1 又无
+       shebang 的文件同样拦下——新增件必须显式归属 sh 或 ps1 两种口径之一，不许落在口径之外。
+
+    边界：只覆盖 `githooks/`。`方案/工具/` 下的 .py 不纳入——CPython 读源码默认按 UTF-8
+    且容忍 BOM（仓内已有四个历史件带 BOM 仍正常工作），强求统一只会制造无收益的大 diff；
+    `githooks/` 是唯一「被别的解释器按机器区域设置解释」的执行入口，风险面集中在此。
+    本项不依赖 git，故无 WARN 分支：判的是工作区字节，读得到就必须合规。
+    """
+    条款 = ("脚本字节编码口径 ≡ 运行期解读：`githooks/` 下文件须为合法 UTF-8；含非 ASCII 的 "
+            "`*.ps1` 须带 UTF-8 BOM（PS 5.1 无 BOM 时按系统 ACP 解码，默认中文 Windows 为 "
+            "cp936，中文提示与中文字符串比较静默失真）；sh 执行件不得带 BOM 且首行须为 `#!` "
+            "shebang（BOM 挡在 shebang 前会使钩子从不执行）；不得存在两种口径之外的文件")
+
+    问题, 明细 = [], []
+    钩目录 = os.path.join(ZHC, "githooks")
+    if not os.path.isdir(钩目录):
+        记("C21", 条款, "FAIL", "缺 githooks/ 目录",
+           "C16 判门禁在位、C20 判行尾、本项判编码，目录不在则三者均无从核")
+        return
+
+    件 = sorted(f for f in os.listdir(钩目录) if os.path.isfile(os.path.join(钩目录, f)))
+    if not 件:
+        记("C21", 条款, "FAIL", "githooks/ 为空", "无件则编码口径检查退化，等同放行")
+        return
+
+    BOM = b"\xef\xbb\xbf"
+    for f in 件:
+        路 = os.path.join(钩目录, f)
+        try:
+            原 = io.open(路, "rb").read()
+        except OSError as 异:
+            问题.append(f"{f} 读取失败：{异}")
+            continue
+        有BOM = 原.startswith(BOM)
+        正 = 原[len(BOM):] if 有BOM else 原
+        可解 = True
+        try:
+            正.decode("utf-8")
+        except UnicodeDecodeError as 异:
+            可解 = False
+            问题.append(f"{f} 不是合法 UTF-8：偏移 {异.start} 处无法解码"
+                        if 异.start is not None else f"{f} 不是合法 UTF-8")
+        非ASCII = any(x > 127 for x in 正)
+        是ps = f.lower().endswith(".ps1")
+
+        if 是ps:
+            if 非ASCII and not 有BOM:
+                问题.append(f"{f} 含非 ASCII 但无 UTF-8 BOM：PS 5.1 在非 UTF-8 ACP 的机器上"
+                            f"会按 GBK 解码本件，中文提示变乱码、中文字符串比较静默失效"
+                            f"（本机 ACP 恰为 UTF-8 故不显形，换机即现）")
+            明细.append(f"{f}: ps1 BOM={有BOM} 非ASCII={非ASCII} utf8={可解}")
+        else:
+            if 有BOM:
+                问题.append(f"{f} 为 sh 执行件却带 UTF-8 BOM：BOM 挡在 `#!` 之前，"
+                            f"内核按首两字节判解释器失败，钩子「在位但从不执行」")
+            首 = 正.split(b"\n", 1)[0]
+            有shebang = 首.startswith(b"#!")
+            if not 有shebang:
+                问题.append(f"{f} 既非 .ps1、首行也不是 `#!` shebang：不落在任何一种编码口径内，"
+                            f"新增件须显式归属 sh 或 ps1")
+            明细.append(f"{f}: sh BOM={有BOM} shebang={有shebang} utf8={可解}")
+
+    摘要 = (f"githooks {len(件)} 件逐件读工作区字节核 BOM / UTF-8 / shebang；"
+            + ("口径全部对齐" if not 问题 else f"存在 {len(问题)} 处偏差"))
+    记("C21", 条款, "FAIL" if 问题 else "PASS", 摘要,
+       "；".join(问题) if 问题 else "；".join(明细))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

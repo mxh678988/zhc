@@ -1,4 +1,4 @@
-# ZHC remote-tracking ref sync (LEGACY / EMERGENCY ONLY)
+﻿# ZHC remote-tracking ref sync (LEGACY / EMERGENCY ONLY)
 #
 # ⚠ 2026-12-08 降级：本脚本仅供「回退到 git 2.56.0 时」应急使用，日常流程不要跑。
 #   根治方案是换 git 二进制：已部署 D:\DevEnv\Git-2.47.1（PortableGit 2.47.1.windows.1）
