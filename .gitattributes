@@ -60,6 +60,7 @@ githooks/commit-msg  text eol=lf
 # 同类历史 CRLF 入库的 .py 另有 40 个（推理/冻结、验证/第6级、知识库、分发/skill 等），
 # 未被上面例外覆盖，缓存失效时会同样复现；其中冻结/快照类改写字节会冲击证据指纹，
 # 须专项定策，不在此处顺手扩展。
+# （39.44.28 结清：这 40 件已随文末 C24 段逐件登记 -text，实测含 CR 的 45 件属性已全部对齐；本句保留为当时的待办记录。）
 方案/工具/冒烟_定点化.py                 -text
 方案/工具/语料生成_P3.py                 -text
 方案/工具/语料生成_P3g_处方收敛.py       -text
@@ -71,5 +72,35 @@ githooks/commit-msg  text eol=lf
 # 写回原字节后 mtime 变化使 stat 缓存失效，立刻变成永久 M（字节与 blob 逐字节相同，
 # 2932 B / CR 64，`git diff --numstat` 却报 64/64）。不处理则收口核验 C11 工作区清洁计数不为 0。
 # 按"原字节、不做换行转换"处理，只加属性、不动字节。
-# 其余同类件仍按上段所述待专项定策，不在此处顺手扩展。
+# 其余同类件当时按上段所述待专项定策，未在此处顺手扩展（39.44.28 已全部结清，见文末 C24 段）。
 推理/_探针41.py                          -text
+# 39.44.28 补：以下 24 件为历史 CRLF 入库且仍含 CR 的 .py，逐件登记 -text。
+# 原因：`*.py text eol=lf` 会对它们做换行规范化，任何「字节完全不变的重写」都会
+# 触发整件假 diff（实测 验证/第6级/门禁_契约_6.9.py：同字节重写即 91/91 全行 M，
+# `git update-index --refresh` 亦无法消除）。-text 只关掉换行转换，不动工作区字节、
+# 不改 index blob，故不冲击冻结件与历史快照的证据指纹。
+# 清账条件：该件 CR 归零（C23 报「改善须清账」）时，本行同步删除。
+分发/skill/laomeng-zhc-agent/scripts/知识库/知识库.py -text
+分发/skill/laomeng-zhc/scripts/知识库/知识库.py -text
+推理/冻结/TYR-1.47/太易推理_1.47_冻结.py -text
+推理/冻结/TYR-1.48/多模态源.py -text
+推理/冻结/TYR-1.48/太易推理_1.48_冻结.py -text
+推理/冻结/ZHC-AGENT-1.0/zhc智能体.py -text
+推理/冻结/ZHC-LANG-1.0/zhc_基线_1.6.py -text
+推理/回归_老脚本_1.47.py -text
+知识库/知识库.py -text
+验证/第6级/守卫_1.7_取数精度.py -text
+验证/第6级/快照_1.9_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.10_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.11_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.12_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.13_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.14_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.15_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.16_前_zhc_bridge_ext.py -text
+验证/第6级/快照_1.17_前_zhc_bridge_ext.py -text
+验证/第6级/校验_1.6_规则表完整性.py -text
+验证/第6级/门禁_契约_6.1.py -text
+验证/第6级/门禁_契约_6.3.py -text
+验证/第6级/门禁_契约_6.9.py -text
+验证/第6级/门禁_能力扩展_四方向.py -text
