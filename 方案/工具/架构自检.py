@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C17。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C20。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -2084,8 +2084,109 @@ def c19():
         "节号台账自洽；新增节须沿用 `## <中文序>、…` 或 `## 39.<序号> …`，标题自称数量须与正文小节数一致"))
 
 
+# ---------------------------------------------------------------- C20 换行符口径声明 ≡ 实物
+def c20():
+    """门禁脚本的行尾是「隐性契约」：`githooks/` 下的 sh 脚本一旦被检出成 CRLF，sh 会报
+    `$'\r': command not found`，钩子当场失效——而 C16 只核文件在位与语义完整，查不出这个。
+
+    2026-12-11 实测到真实缺口：`.gitattributes` 只显式锁了 `pre-commit` / `pre-push` 两件，
+    而同目录的 `check-git-version.sh`、`check-worktree-integrity.sh` 由这两个钩子用 `.` 引入、
+    同样由 sh 解释，`git check-attr eol` 实测为 `unspecified`——即行尾完全听凭各机器
+    `core.autocrlf` 决定。本机恰好不转换，换机检出即成 CRLF，表现为「钩子在位、语义完整、
+    C16 全绿，但提交从不被拦」。这类失效不报错、不留痕，只能靠机检兜。
+
+    判据三条，真值一律用 `git check-attr` 向 git 属性链现取，不读 .gitattributes 文本
+    （文本匹配无法表达「后出现者优先」，也判不出例外段落是否真的覆盖了通配规则）：
+    ① `githooks/` 下每个 sh 执行件（无扩展名或 `.sh`）实效 `text=eol lf`，`*.ps1` 实效
+       `text=eol crlf`——与 `.gitattributes` 注释里声明的口径一致；
+    ② 被声明为 `eol=lf` 的脚本，工作区字节不得含 CR：声明了却没生效（换机检出、被
+       `git add --renormalize` 之外的编辑器改回）时，属性看起来仍是对的；
+    ③ 反向覆盖：`githooks/` 下任一文件的 `eol` 不得为 `unspecified`。新增钩子若不随之纳入
+       声明，就会静默落在口径之外——这一条把「忘登记」变成红灯，而不是靠人记。
+
+    边界：只管 githooks 与仓库自身门禁脚本的行尾，不判全仓行尾是否统一（`.gitattributes`
+    已明确写「仓库内已有文件行尾并不统一」，那是有意为之的历史现状，不是缺陷）；
+    git 不可用时记 WARN 不记 FAIL，避免无 git 环境把环境缺失误判成架构漂移。
+    """
+    条款 = ("换行符口径声明 ≡ 实物：`githooks/` 下 sh 执行件（无扩展名或 `.sh`）须实效 "
+            "`text eol=lf`、`*.ps1` 须实效 `text eol=crlf`；被声明 `eol=lf` 的脚本工作区字节"
+            "不得含 CR；`githooks/` 下任一文件 `eol` 属性不得为 `unspecified`"
+            "（新增钩子须同步纳入声明，防「在位、语义完整但门禁静默失效」）")
+
+    问题, 建议, 明细 = [], [], []
+    钩目录 = os.path.join(ZHC, "githooks")
+    if not os.path.isdir(钩目录):
+        问题.append("缺 githooks/ 目录（C16 判门禁在位，本项判其行尾口径，目录不在则无从核）")
+        记("C20", 条款, "FAIL", "缺 githooks/ 目录", "；".join(问题))
+        return
+    if not os.path.isfile(os.path.join(ZHC, ".gitattributes")):
+        问题.append("缺 .gitattributes（行尾口径无声明载体，全部脚本落回 core.autocrlf 自由决定）")
+        记("C20", 条款, "FAIL", "缺 .gitattributes", "；".join(问题))
+        return
+
+    件 = sorted(f for f in os.listdir(钩目录) if os.path.isfile(os.path.join(钩目录, f)))
+    if not 件:
+        问题.append("githooks/ 下无任何文件（C16 判六件齐备，此处无件则口径检查退化）")
+        记("C20", 条款, "FAIL", "githooks/ 为空", "；".join(问题))
+        return
+    rels = ["githooks/" + f for f in 件]
+    # 自指防护：本脚本自身被 CRLF 化后仍能跑通，但会让 diff 与指纹无谓抖动
+    rels += ["方案/工具/架构自检.py"]
+
+    try:
+        出 = subprocess.run(["git", "check-attr", "eol", "text", "--"] + rels,
+                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            timeout=60)
+        原 = 出.stdout.decode("utf-8", "ignore")
+        if 出.returncode != 0:
+            raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
+    except Exception as 异:
+        记("C20", 条款, "WARN", "git 不可用，行尾属性无从现取",
+           f"{type(异).__name__}: {异}（本项不判 FAIL，避免环境缺失被误判为架构漂移）")
+        return
+
+    属性 = {}
+    for 行 in 原.splitlines():
+        段 = [s.strip() for s in 行.split(":")]
+        if len(段) >= 3:
+            属性.setdefault(段[0], {})[段[1]] = 段[2]
+
+    for rel in rels:
+        名 = os.path.basename(rel)
+        e = 属性.get(rel, {}).get("eol", "unspecified")
+        t = 属性.get(rel, {}).get("text", "unspecified")
+        期 = "crlf" if rel.lower().endswith(".ps1") else "lf"
+        明细.append(f"{名}: eol={e} text={t}（应为 {期}）")
+        if e == "unspecified":
+            问题.append(f"{rel} 的行尾属性为 unspecified：未纳入 .gitattributes 声明，"
+                        f"检出结果听凭各机 core.autocrlf 决定（C16 仍会判其「在位」）")
+            continue
+        if e != 期:
+            问题.append(f"{rel} 实效 eol={e}，与口径要求的 {期} 不符")
+            continue
+        if e == "lf" and not rel.lower().endswith(".ps1"):
+            路 = os.path.join(ZHC, *rel.split("/"))
+            if os.path.isfile(路):
+                try:
+                    if b"\r" in io.open(路, "rb").read():
+                        问题.append(f"{rel} 已声明 eol=lf，但工作区字节含 CR"
+                                    f"（声明未生效：sh source 时会报 `$'\\r': command not found`）")
+                except OSError as 异:
+                    建议.append(f"{名} 读取失败：{异}")
+
+    真问题 = [x for x in 问题 if not x.startswith("WARN ")]
+    sh件 = sum(1 for f in 件 if not f.lower().endswith(".ps1"))
+    ps件 = len(件) - sh件
+    摘要 = (f"githooks {len(件)} 件（sh 执行件 {sh件} / ps1 {ps件}）+ 本脚本自身，"
+            f"eol 属性经 `git check-attr` 现取；"
+            + ("口径全部对齐" if not 真问题 else f"存在 {len(真问题)} 处偏差"))
+    记("C20", 条款, "FAIL" if 真问题 else ("WARN" if 建议 else "PASS"), 摘要,
+       "；".join(真问题) if 真问题 else
+       ("；".join(建议) if 建议 else "；".join(明细)))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

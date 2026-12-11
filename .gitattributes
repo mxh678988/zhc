@@ -10,6 +10,14 @@
 githooks/pre-commit  text eol=lf
 githooks/pre-push    text eol=lf
 
+# 39.44.22 补：githooks/ 下的 sh 执行件不止上面两个钩子本体。
+# `check-git-version.sh` / `check-worktree-integrity.sh` 由 pre-commit、pre-push 用 `.` 引入，
+# 同样被 sh 解释：一旦检出成 CRLF，source 即报 `$'\r': command not found`，
+# 表现是「钩子存在且语义完整（C16 全绿）但门禁静默不生效」——最难定位的一类失效。
+# 此前这两个文件 eol 属性为 `unspecified`，全靠本机 core.autocrlf 恰好不转换才没出事。
+# 故按扩展名整类锁死，新增 .sh 自动纳入，不依赖逐件登记。
+*.sh                 text eol=lf
+
 # Python 源码统一 LF（含守卫脚本，避免混行尾进入 diff 噪声）
 *.py                 text eol=lf
 
