@@ -2442,9 +2442,106 @@ def c22():
        "；".join(问题) if 问题 else "；".join(明细))
 
 
+def c23():
+    """C21 把 `githooks/` 的字节编码管住了，`.py` 整片留在口径之外。上一版给出的理由是
+    「仓内已有四个历史件带 BOM 仍正常工作」——2026-12-11 全仓实测，这句话里的「四个」是错的：
+    被跟踪的 `*.py` 共 307 件，带 UTF-8 BOM 或含 CR 的有 **60 件**（17 件带 BOM、43 件仅含 CR），
+    全部仍是合法 UTF-8。事实口径错了，就不能再拿它当「不必管」的依据。
+
+    但也不能反过来直接判全仓零 BOM 零 CR：那会立刻在 60 件上落红，而这 60 件里有冻结件、历史
+    快照、真机验证留痕——它们的字节是当时的实测证据，改写等于污染证据；剩下的是在用脚本，
+    CPython 读源码默认 UTF-8 且容忍 BOM，强改只换来无收益的大 diff。这与 C18「不得为凑绿改被
+    检查对象」同一立场。
+
+    故本项判的是「存量与增量分治」，而不是「全仓必须干净」：
+    ① 清单外件（新件与从未劣化的旧件）零容忍：不得带 BOM、不得含 CR。新增劣化一律 FAIL——
+       否则豁免清单会变成「既然老的能带，新的也能带」的许可证；
+    ② 清单内件只许改善不许劣化：当前 BOM / CR 计数比登记值更差即 FAIL。豁免减免量不减免增量，
+       不得在豁免名下继续加重；
+    ③ 清单内件一旦改善（BOM 消失或 CR 变少）即 WARN，要求从清单删条。清单不删条就只会单向
+       变长，三年后没人知道哪条还有效——这层「改善须清账」是清单机制不腐烂的唯一保险；
+    ④ 清单条目对应的路径已不在被跟踪清单内（改名 / 删除）即 WARN，要求清账。
+
+    真值一律读工作区字节，路径清单经 `git ls-files '*.py'` 现取，不硬编码件数；git 不可用记
+    WARN 不记 FAIL（无 git 环境不该被误判为架构漂移）。清单缺失或损坏记 FAIL——判不了就必须
+    说出来，不能「找不到台账就当合规」，那是把 fail-open 写进判据。
+    """
+    条款 = ("`.py` 源文件编码存量豁免 ≡ 只减免量不减免增量：被跟踪的 `*.py` 若不在 "
+            "`方案/基线数据/py编码_存量豁免.json` 清单内，须无 UTF-8 BOM 且无 CR（新件零容忍）；"
+            "清单内件的 BOM / CR 计数只许减少不许增加（改善即 WARN 要求清账，劣化即 FAIL）；"
+            "清单路径失效即 WARN 要求清账；清单缺失即 FAIL（不得 fail-open 放行）")
+
+    问题, 建议, 明细 = [], [], []
+    清单路 = os.path.join(ZHC, "方案", "基线数据", "py编码_存量豁免.json")
+
+    try:
+        出 = subprocess.run(["git", "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=120)
+        if 出.returncode != 0:
+            raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
+        跟踪 = [x for x in 出.stdout.decode("utf-8", "ignore").split("\n") if x.strip()]
+    except Exception as 异:
+        记("C23", 条款, "WARN", "git 不可用，被跟踪 .py 清单无从现取",
+           f"{type(异).__name__}: {异}（本项不判 FAIL，避免无 git 环境被误判为架构漂移）")
+        return
+    if not 跟踪:
+        记("C23", 条款, "FAIL", "`git ls-files '*.py'` 返回空",
+           "无被跟踪件则本项无从判，等同放行；须确认是否在仓库根运行")
+        return
+
+    try:
+        台账 = json.load(io.open(清单路, encoding="utf-8"))
+        登记 = 台账.get("件") or {}
+        if not isinstance(登记, dict):
+            raise ValueError("「件」字段不是对象")
+    except Exception as 异:
+        记("C23", 条款, "FAIL", "编码存量豁免清单缺失或不可解析",
+           f"{清单路}：{type(异).__name__}: {异}（清单不在则本项判不了，按 fail-closed 记 FAIL）")
+        return
+
+    跟踪集 = set(跟踪)
+    for rel in 跟踪:
+        路 = os.path.join(ZHC, *rel.split("/"))
+        try:
+            原 = io.open(路, "rb").read()
+        except OSError as 异:
+            问题.append(f"{rel} 读取失败：{异}")
+            continue
+        有BOM = 原.startswith(BOM)
+        CR数 = 原.count(b"\r")
+        if rel in 登记:
+            旧 = 登记[rel] or {}
+            旧BOM = bool(旧.get("BOM"))
+            旧CR = int(旧.get("CR") or 0)
+            if (有BOM and not 旧BOM) or CR数 > 旧CR:
+                问题.append(f"{rel} 在豁免清单内却继续劣化（BOM {旧BOM}→{有BOM}、CR {旧CR}→{CR数}）："
+                            f"豁免只减免量、不减免增量，不得在豁免名下加重")
+            elif 有BOM != 旧BOM or CR数 != 旧CR:
+                建议.append(f"{rel} 已改善（BOM {旧BOM}→{有BOM}、CR {旧CR}→{CR数}）："
+                            f"请从清单删除该条，避免清单单向变长后无人可辨真伪")
+            明细.append(f"{rel}: 现 BOM={有BOM} CR={CR数} / 登记 BOM={旧BOM} CR={旧CR}")
+        else:
+            if 有BOM or CR数:
+                问题.append(f"{rel} 不在豁免清单内却带 BOM / CR（BOM={有BOM}、CR={CR数}）："
+                            f"新件零容忍——写盘时用 `io.open(..., encoding='utf-8', newline='\\n')` "
+                            f"或 `[IO.File]::WriteAllText`，不要用 PS 5.1 的 `Out-File -Encoding utf8`"
+                            f"（默认带 BOM）与 CRLF 另存；确属历史成因须显式登记，不得放宽判据")
+            明细.append(f"{rel}: 清单外 BOM={有BOM} CR={CR数}")
+
+    for rel in sorted(登记):
+        if rel not in 跟踪集:
+            建议.append(f"清单条目 {rel} 已不在被跟踪清单内（改名或删除）：请清账")
+
+    BOM件 = sum(1 for v in 登记.values() if isinstance(v, dict) and v.get("BOM"))
+    摘要 = (f"被跟踪 .py {len(跟踪)} 件；豁免 {len(登记)} 件（BOM {BOM件} / 仅 CR "
+            f"{len(登记) - BOM件}）；"
+            + ("清单外件零偏差、清单内件无劣化" if not 问题 else f"存在 {len(问题)} 处越界"))
+    记("C23", 条款, "FAIL" if 问题 else ("WARN" if 建议 else "PASS"), 摘要,
+       "；".join(问题) if 问题 else ("；".join(建议) if 建议 else "；".join(明细)))
+
 
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
