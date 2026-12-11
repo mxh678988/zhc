@@ -29,6 +29,30 @@ MAX_BYTES=52428800
 ZERO=0000000000000000000000000000000000000000
 status=0
 
+# --- 推送清单只读一次（2026-12-12 重构）---
+# stdin 是流：原先只有 2-2 一个循环读它。新增防线若各自 `while read`，先读的那个把流吃掉，
+# 后跑的防线读到空串 → 分支一个都不进循环 → 静默放行（且日志全绿）。故一次性落到 PUSH_LIST，
+# 各防线用 here-doc 重定向从它迭代：here-doc 不是管道，子循环内的 status=1 能传回父 shell
+# （若改成 `echo "$PUSH_LIST" | while ...`，status 会丢在子 shell 里，门禁变成只打印不阻断）。
+PUSH_LIST=$(cat)
+
+# --- 防线 2-0c：删除留档分支的终态预演清单（2026-12-12 加固）---
+# C18 判的是裸库 `pre-squash/` 的**现状**，而 pre-push 这一刻裸库尚未变更。一旦裸库里多出一个
+# 未在 说明.md 登记的分支（误推 / 绕过门禁直推），C18 即判 FAIL——于是**连“删掉它”的那次推送
+# 也会被同一条判据拦下**：门禁把自己锁死，只剩 `--no-verify` 一条路，等于逼人长期开洞。
+# 故把本次要删的 refs/heads/pre-squash/* 交给 2-1，C18 按终态（该分支已不存在）判。
+# 只对「删除」生效，不提供任何「忽略某分支」能力，避免演化成绕过开关。
+DROP=""
+while read -r d1 d2 d3 d4; do
+    [ "$d2" = "$ZERO" ] || continue
+    case "$d3" in
+        refs/heads/pre-squash/*) DROP="$DROP$d3," ;;
+    esac
+done <<EOF
+$PUSH_LIST
+EOF
+export ZHC_PREPUSH_DROP="$DROP"
+
 # --- 防线 2-1：架构自检复验 ---
 out=$(python -X utf8 "$root/方案/工具/架构自检.py" 2>&1)
 rc=$?
@@ -41,6 +65,40 @@ if [ "$rc" -ne 0 ]; then
 else
     echo "[pre-push] 架构自检通过。"
 fi
+
+# --- 防线 2-4：留档分支 tip 版本标签闸门（2026-12-12 加固）---
+# pre-squash/* 是 squash 合并后特性分支被删除的唯一历史存证，tip 提交消息里的版本号是日后
+# 反查「那一版到底改了哪几行」的入口。既有三处 tip 是合并当天追加的修正提交而不带版本号
+# （39.44.19 / 39.44.23 / 39.44.27），C18 只能事后判 WARN，且其判据明定不得为此改写留档库
+# ——即存量无解。本道防线把同一件事前移到推送当场：新推的留档分支若 tip subject 不含对应
+# 版本号一律拒绝，增量在源头堵死，C18 的 WARN 不再增长。
+# 判据取 remote_ref 而非 local_ref：按 `<sha>:refs/heads/pre-squash/<ver>` 推送时 local_ref
+# 不是 refs/heads/*（实测会把留档分支整条跳过），只有目标 ref 名恒定可用。
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$ZERO" ] && continue
+    case "$remote_ref" in
+        refs/heads/pre-squash/*) ver=${remote_ref#refs/heads/pre-squash/} ;;
+        *) continue ;;
+    esac
+    [ -z "$ver" ] && continue
+    subj=$(git --no-pager log -1 --format=%s "$local_sha" 2>/dev/null)
+    case "$subj" in
+        *"$ver"*) ;;
+        *)
+            echo "----------------------------------------------------------"
+            echo "[pre-push] 留档分支 tip 提交消息不含版本标签，推送被拒绝（$remote_ref）："
+            echo "  版本标签：$ver"
+            echo "  实际 subject：$subj"
+            echo "[pre-push] 留档分支是删除特性分支后的唯一存证，tip 必须自带版本号；"
+            echo "           请在 subject 内补上版本号（--amend 或追加修正提交）后重推。"
+            echo "----------------------------------------------------------"
+            status=1
+            ;;
+    esac
+done <<EOF
+$PUSH_LIST
+EOF
 
 # --- 防线 2-2：待推送对象体积闸门 ---
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -94,7 +152,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         echo "----------------------------------------------------------"
         status=1
     fi
-done
+done <<EOF
+$PUSH_LIST
+EOF
 
 if [ "$status" -ne 0 ]; then
     echo "[pre-push] 推送前门禁未通过，已终止。"
