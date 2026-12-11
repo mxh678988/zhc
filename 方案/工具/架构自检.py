@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C20。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C24。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -2540,8 +2540,106 @@ def c23():
        "；".join(问题) if 问题 else ("；".join(建议) if 建议 else "；".join(明细)))
 
 
+def c24():
+    """C23 管的是 `.py` 的字节（BOM / CR 存量），但它只管「这件带了什么字节」，不管
+    「git 认不认这个字节」。两者不是一回事：`*.py` 的 `text eol=lf` 会让 git 在比较内容前
+    先把工作区的 CRLF 规范化成 LF，再跟 index 里的 blob 比——若 blob 存的就是当年的 CRLF，
+    规范化后必然全行不等，于是**只要这件被任何工具按原字节重写过一次，就出现整件假 diff**。
+
+    2026-12-12 实测（`验证/第6级/门禁_契约_6.9.py`）：把读到的字节原样写回，`git status`
+    立刻报 ` M`，`git diff --numstat` 报 91/91 全行改动，字节与 blob 逐字节相同，
+    `git update-index --refresh` 也消不掉——差异不在内容，在换行规范化这条路径本身。平时
+    之所以看不见，是 stat 缓存（mtime + size 命中即跳过内容比较）把它盖住了；一旦 mtime
+    变化就长期暴露，直接污染 C11 的工作区清洁计数与收口核验读数。39.44.27 只补了被反向
+    实测撞上的 `推理/_探针41.py` 一件，同类的其余 24 件当时未处置，本项即为此而设。
+
+    故本项判的是「属性与字节同源」，且**只判一个方向**：
+    ① 工作区字节含 CR 的 `.py`，其 `text` 属性必须是 `unset`（即显式 `-text`）；否则 FAIL。
+       这类件处在「一碰就假 M」的状态——不是风格问题，是会让机器读数失真的机械故障；
+    ② 不含 CR 的件即使被 `-text` 覆盖也不报。方向不对称是刻意的：`-text` 对纯 LF 件没有
+       副作用（不做转换就等于不做转换），而 `推理/真机验证_*.py` 这条通配正压在 24 件已归
+       LF 的历史实测脚本上——它们的字节要护，属性留着不伤人。反过来要求「LF 件不得 `-text`」
+       只会逼人去动证据件，那是拿判据换整齐。
+
+    真值读工作区字节，属性值经 `git check-attr text --stdin` 一次批量现取（不逐件起进程，
+    也不硬编码件数）；git 不可用记 WARN 不记 FAIL。本项不写死文件清单——豁免在
+    `.gitattributes` 里，本项只核它是否覆盖到了该覆盖的件。
+    """
+    条款 = ("`.py` 换行属性与字节同源：工作区字节含 CR 的被跟踪 `*.py`，其 git `text` 属性须为 "
+            "`unset`（显式 `-text`）——否则 `*.py text eol=lf` 会在一次字节完全不变的重写之后制造整件"
+            "假 diff，污染工作区清洁读数；反向（不含 CR 的件带 `-text`）不判")
+
+    问题, 建议, 明细 = [], [], []
+
+    try:
+        出 = subprocess.run(["git", "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=120)
+        if 出.returncode != 0:
+            raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
+        跟踪 = [x for x in 出.stdout.decode("utf-8", "ignore").split("\n") if x.strip()]
+    except Exception as 异:
+        记("C24", 条款, "WARN", "git 不可用，被跟踪 .py 清单与属性均无从现取",
+           f"{type(异).__name__}: {异}（本项不判 FAIL，避免无 git 环境被误判为架构漂移）")
+        return
+    if not 跟踪:
+        记("C24", 条款, "FAIL", "`git ls-files '*.py'` 返回空",
+           "无被跟踪件则本项无从判，等同放行；须确认是否在仓库根运行")
+        return
+
+    含CR = []
+    for rel in 跟踪:
+        路 = os.path.join(ZHC, *rel.split("/"))
+        try:
+            原 = io.open(路, "rb").read()
+        except OSError as 异:
+            问题.append(f"{rel} 读取失败：{异}")
+            continue
+        if 原.count(b"\r"):
+            含CR.append(rel)
+
+    if not 含CR:
+        记("C24", 条款, "PASS", f"被跟踪 .py {len(跟踪)} 件，无一含 CR；本项无需豁免即可成立",
+           "全仓 .py 已无 CR，`*.py text eol=lf` 与字节一致，无假 M 通道")
+        return
+
+    try:
+        出 = subprocess.run(["git", "check-attr", "text", "--stdin"], cwd=ZHC,
+                            input="\n".join(含CR).encode("utf-8"),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        if 出.returncode != 0:
+            raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
+    except Exception as 异:
+        记("C24", 条款, "WARN", "git check-attr 不可用，含 CR 件的 text 属性无从现取",
+           f"{type(异).__name__}: {异}")
+        return
+
+    属性 = {}
+    for 行 in 出.stdout.decode("utf-8", "ignore").splitlines():
+        段 = 行.rsplit(": ", 2)
+        if len(段) == 3:
+            属性[段[0]] = 段[2]
+
+    未配 = [rel for rel in 含CR if 属性.get(rel) != "unset"]
+    for rel in 未配:
+        问题.append(f"{rel} 含 CR 却未登记 `-text`（现 text={属性.get(rel, '缺读数')}）："
+                    f"该件任何一次字节不变的重写都会变成整件假 diff，"
+                    f"须在 `.gitattributes` 显式加「{rel} -text」，只加属性、不动字节")
+
+    缺读 = [rel for rel in 含CR if rel not in 属性]
+    if 缺读:
+        建议.append(f"{len(缺读)} 件未取得 text 属性读数（git 版本或路径转义差异）："
+                    + "、".join(缺读[:5]) + ("…" if len(缺读) > 5 else ""))
+
+    摘要 = (f"被跟踪 .py {len(跟踪)} 件；含 CR {len(含CR)} 件，其中已登记 -text "
+            f"{len(含CR) - len(未配)} 件、未登记 {len(未配)} 件")
+    记("C24", 条款, "FAIL" if 问题 else ("WARN" if 建议 else "PASS"), 摘要,
+       "；".join(问题) if 问题 else ("；".join(建议) if 建议 else
+                                     "；".join(f"{rel}: text={属性.get(rel)}" for rel in 含CR[:8])
+                                     + ("…" if len(含CR) > 8 else "")))
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
