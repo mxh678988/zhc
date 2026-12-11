@@ -2274,9 +2274,101 @@ def c21():
     记("C21", 条款, "FAIL" if 问题 else "PASS", 摘要,
        "；".join(问题) if 问题 else "；".join(明细))
 
+def c22():
+    """提交信息是入库记录里唯一「人写的、机器从不读」的字节串：C21 管住了 githooks 文件的
+    BOM 与 UTF-8 合法性，提交消息这一层此前零覆盖——而它的写盘路径恰恰最容易带上 BOM。
+
+    2026-12-11 实测到真实个例：本轮 PR #96 的 squash 提交 `83a99e5`，subject 首字节为
+    `EF BB BF`。成因不在 git，而在写消息的方式——PowerShell 5.1 的 `Out-File -Encoding utf8`
+    与 `[System.Text.Encoding]::UTF8` 默认都带 BOM，`git commit -F` 原样入库；而同一轮的
+    `6977842` 由 Python `io.open(encoding="utf-8")` 写入则干净无 BOM。同一台机器、同一个人、
+    相隔十分钟的两次提交，只因换了写消息的工具就分叉——这正是「口径没定、听凭工具默认」的
+    典型形态，与 C20（行尾）、C21（脚本编码）同源，只是落点又下一层。
+
+    四条判据，真值一律用 `git cat-file commit HEAD` 取原始字节、不经任何解码与 rstrip：
+    ① 消息不得以 UTF-8 BOM 开头：`git log` 首字符会带不可见 U+FEFF，按 subject 前缀做匹配的
+       脚本（含本仓 C17/C18 台账核对、发布说明生成）在该提交上全部断链，而人眼看 log 毫无异常；
+    ② 消息不得含 CR：Windows 下以 CRLF 文本或 `-m` 多行写消息，入库后每行尾带 `\r`，
+       `git rebase`/`format-patch`/`--oneline` 的 subject 比较随之错位；
+    ③ subject（首个 `\n` 之前）strip 后不得为空，且不得以空白字节开头：`Out-File` 的尾随换行、
+       模板文件首行空行都会造出空 subject 或前导空行，这类提交在 `--oneline` 里显示为空白行；
+    ④ subject 长度不超过 100 字符：超长 subject 在各处被截断显示，按 subject 定位的日志检索
+       与 39.44 台账核对会失配。
+
+    覆盖面边界，必须写清，否则会被误读成「提交当场就被拦」：
+    - 只判 tip（HEAD 这一条），不溯及既往。历史提交不可改写，把判据做成全历史扫描，立刻会
+      在本仓已有提交上制造一堆无法修复的假红项——这与 C18「不得为凑绿改写留档库」同一立场。
+    - pre-commit 阶段拦不住：那时消息还没生成（其载体是 commit-msg 钩子的 `$1`）。本项落在
+      自检里，而 pre-push 防线 2-1 会调本脚本，故**坏提交永远推不出去**，本地 `--amend` 即可
+      修正，成本极低；这才是本项真正的拦截面。
+    - CI 侧 HEAD 可能是 GitHub 合成的 merge 提交（消息由平台生成、必然干净），故 CI 判的是
+      「平台合成件」而非作者提交——不必因此判 SKIP，本地侧的 pre-push 已覆盖作者提交。
+    未做 commit-msg 钩子：那需要新增 githooks 第七件，牵动 C16（六件口径）、C20（新增件须纳
+    入 eol 声明）、C21（新增件须归属 sh/ps1 编码口径）三处判据同时改，属另一轮独立动作；
+    本轮先用末端门禁封口，把「改三处判据」与「加一条检查」分开落地，避免一次改出两处漂移。
+    """
+    条款 = ("提交信息字节口径 ≡ 入库记录：`HEAD` 提交消息不得以 UTF-8 BOM 开头（`git log` "
+            "首字符带 U+FEFF，按 subject 前缀匹配的台账核对与发布脚本在该提交上断链）、"
+            "不得含 CR（CRLF 写消息致 subject 比较错位）、subject 须非空且不以空白开头、"
+            "长度不超过 100 字符；只判 tip 不溯及既往（历史提交不可改写，全历史扫描只会制造"
+            "不可修复的假红项），拦截面在 pre-push 防线 2-1 调本脚本之时")
+
+    问题, 明细 = [], []
+    try:
+        出 = subprocess.run(["git", "cat-file", "commit", "HEAD"], cwd=ZHC,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        if 出.returncode != 0:
+            raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
+        原 = 出.stdout
+    except Exception as 异:
+        记("C22", 条款, "WARN", "git 不可用或 HEAD 不可读，提交信息无从现取",
+           f"{type(异).__name__}: {异}（本项不判 FAIL，避免无 git 环境被误判为架构漂移）")
+        return
+
+    try:
+        短 = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ZHC,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            timeout=30).stdout.decode("ascii", "ignore").strip()
+    except Exception:
+        短 = "HEAD"
+
+    BOM = b"\xef\xbb\xbf"
+    头, 隔, 消 = 原.partition(b"\n\n")
+    if not 隔:
+        问题.append("commit 对象解析异常：头部与消息之间未找到空行分隔")
+        消 = b""
+
+    if 消.startswith(BOM):
+        问题.append(f"{短} 的提交消息以 UTF-8 BOM 开头（EF BB BF）：`git log` 首字符带不可见 "
+                    f"U+FEFF，按 subject 前缀匹配的台账核对与发布脚本在该提交上断链，"
+                    f"成因多为 PowerShell `Out-File -Encoding utf8` / `Encoding::UTF8` 写消息文件")
+    CR数 = 消.count(b"\r")
+    if CR数:
+        问题.append(f"{短} 的提交消息含 {CR数} 处 CR（0x0D）：CRLF 写消息会使入库消息"
+                    f"每行尾带不可见回车符，`rebase` / `format-patch` / `--oneline` 的 "
+                    f"subject 比较随之错位")
+
+    首 = 消.split(b"\n", 1)[0]
+    首字 = 首.decode("utf-8", "replace")
+    if not 首.strip():
+        问题.append(f"{短} 的 subject 为空：`--oneline` 中显示为空白行，按 subject 定位的检索失效")
+    elif 首[:1] in (b" ", b"\t"):
+        问题.append(f"{短} 的 subject 以空白字节开头：多为消息模板首行空行或缩进所致")
+    if len(首字) > 100:
+        问题.append(f"{短} 的 subject 长 {len(首字)} 字符，超过 100：多处按宽度截断显示，"
+                    f"按 subject 定位日志与 39.44 台账核对会失配")
+
+    明细.append(f"{短}: BOM={消.startswith(BOM)} CR={CR数} "
+                f"subject={len(首字)}字 「{首字[:40]}」")
+    摘要 = ("HEAD 提交消息取原始字节核 BOM / CR / subject 空值·前导空白·长度；"
+            + ("字节口径干净" if not 问题 else f"存在 {len(问题)} 处偏差"))
+    记("C22", 条款, "FAIL" if 问题 else "PASS", 摘要,
+       "；".join(问题) if 问题 else "；".join(明细))
+
+
 
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
