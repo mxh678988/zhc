@@ -42,7 +42,9 @@ Write-Host "core.hooksPath = $resolved"
 # CRLF 会让 sh 报 $'\r': command not found，闸门静默失效。
 #   check-git-version.sh         git 版本闸门（2026-12-09 加固）
 #   check-worktree-integrity.sh  工作区受控文件完整性（2026-12-09 加固）
-foreach ($h in @('pre-commit', 'pre-push', 'check-git-version.sh', 'check-worktree-integrity.sh')) {
+# commit-msg（39.44.26 新增）：提交信息字节门禁，与 pre-commit / pre-push 同为 sh 执行件，
+#   同样要求 LF，故一并纳入本循环的「在位 + CRLF 归一」处理，不另写一段。
+foreach ($h in @('pre-commit', 'pre-push', 'commit-msg', 'check-git-version.sh', 'check-worktree-integrity.sh')) {
     $f = Join-Path $hooksDir $h
     if (-not (Test-Path $f)) {
         Write-Host "[FAIL] 缺少门禁文件: $h" -ForegroundColor Red
@@ -103,7 +105,7 @@ if ($InstallRefGuards) {
 
 # 5) 清理 .git/hooks 下的同名旧副本，避免两处漂移
 $legacy = Join-Path $root '.git/hooks'
-foreach ($h in @('pre-commit', 'pre-push')) {
+foreach ($h in @('pre-commit', 'pre-push', 'commit-msg')) {
     $old = Join-Path $legacy $h
     if (Test-Path $old) {
         $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'

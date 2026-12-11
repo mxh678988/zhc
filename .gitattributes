@@ -9,6 +9,10 @@
 
 githooks/pre-commit  text eol=lf
 githooks/pre-push    text eol=lf
+# 39.44.26 补：commit-msg 是第七件钩子，无扩展名，不在任何通配规则覆盖范围内，
+# 必须逐件登记——漏登记时 eol 属性为 unspecified，换机检出成 CRLF 即「钩子从不拦」。
+# C20 的第 ③ 条判据（任一文件 eol 不得为 unspecified）正是为这类漏登记设的红灯。
+githooks/commit-msg  text eol=lf
 
 # 39.44.22 补：githooks/ 下的 sh 执行件不止上面两个钩子本体。
 # `check-git-version.sh` / `check-worktree-integrity.sh` 由 pre-commit、pre-push 用 `.` 引入，
