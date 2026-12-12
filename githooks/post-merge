@@ -22,7 +22,12 @@ pick_py() {
 }
 
 py=$(pick_py) || exit 0
-"$py" -X utf8 "方案/工具/工作区在场快照.py" record \
-    --note "hook:post-merge squash=${1:-}" >/dev/null 2>&1
+out=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+    --note "hook:post-merge squash=${1:-}" 2>&1) || true
+case "$out" in
+*"缺失 0 件"*) exit 0 ;;
+esac
+printf '%s\n' "$out" >&2
+printf '[工作区在场快照] 合并后发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
 
 exit 0
