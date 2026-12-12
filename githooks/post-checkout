@@ -1,0 +1,31 @@
+#!/bin/sh
+# ZHC 检出后在场快照（正本入库于 githooks/，由 core.hooksPath 生效）
+# 由来：受控文件已在工作区五次无声成批消失（39.32 / 39.40.4 / 39.42.4 / 39.44.33 / 39.44.34）。
+#       第 5 次窗口已收窄到 `git switch main` 一步，但 E1 受控实验（main <-> feat 来回切两次）
+#       复现不出来 —— 事后反推只能到「大概是切换」，钉不到秒级，也钉不到子命令。
+#       本钩子在每次检出之后立刻落一条在场快照，把时间点钉到秒级；
+#       下次消失时 `工作区在场快照.py diff` 两条相邻快照，即可判断是哪个 git 子命令干的。
+# 性质：只读盘点，fail-open。python 不可用、工具缺失、快照写失败，一律 exit 0，
+#       绝不阻断检出 —— 快照是取证手段，不是门禁。
+# 绕过：ZHC_SKIP_SNAPSHOT=1（仅在批量脚本化检出时使用，代价是丢掉该次取证点）
+# 参数：$1 = 前 HEAD、$2 = 新 HEAD、$3 = 1 分支切换 / 0 文件检出
+
+[ "$ZHC_SKIP_SNAPSHOT" = "1" ] && exit 0
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" 2>/dev/null || exit 0
+
+pick_py() {
+    if [ -n "$ZHC_PY" ] && [ -x "$ZHC_PY" ]; then printf '%s' "$ZHC_PY"; return 0; fi
+    for c in python py python3; do
+        if command -v "$c" >/dev/null 2>&1; then command -v "$c"; return 0; fi
+    done
+    if [ -x /d/DevEnv/Python311/python.exe ]; then printf '%s' '/d/DevEnv/Python311/python.exe'; return 0; fi
+    return 1
+}
+
+py=$(pick_py) || exit 0
+"$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+    --note "hook:post-checkout prev=${1:-} new=${2:-} switch=${3:-}" >/dev/null 2>&1
+
+exit 0

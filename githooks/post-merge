@@ -1,0 +1,28 @@
+#!/bin/sh
+# ZHC 合并后在场快照（正本入库于 githooks/，由 core.hooksPath 生效）
+# 由来：与 post-checkout 同源 —— 受控文件已五次无声成批消失，最后一次（39.44.34）发生在
+#       squash 合并 + switch + pull 这条链路上，链上每一步都 rc=0、每一句 git 输出都干净。
+#       `merge` / `gh pr merge --squash` 之后工作区若被整目录抹掉，只有先落快照才留得下物证。
+# 性质：只读盘点，fail-open。任何失败一律 exit 0，绝不阻断合并。
+# 绕过：ZHC_SKIP_SNAPSHOT=1（仅在批量脚本化合并时使用，代价是丢掉该次取证点）
+# 参数：$1 = 1 表示 squash 合并（0 表示非 squash）
+
+[ "$ZHC_SKIP_SNAPSHOT" = "1" ] && exit 0
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" 2>/dev/null || exit 0
+
+pick_py() {
+    if [ -n "$ZHC_PY" ] && [ -x "$ZHC_PY" ]; then printf '%s' "$ZHC_PY"; return 0; fi
+    for c in python py python3; do
+        if command -v "$c" >/dev/null 2>&1; then command -v "$c"; return 0; fi
+    done
+    if [ -x /d/DevEnv/Python311/python.exe ]; then printf '%s' '/d/DevEnv/Python311/python.exe'; return 0; fi
+    return 1
+}
+
+py=$(pick_py) || exit 0
+"$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+    --note "hook:post-merge squash=${1:-}" >/dev/null 2>&1
+
+exit 0

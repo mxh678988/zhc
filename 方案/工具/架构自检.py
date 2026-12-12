@@ -1558,7 +1558,7 @@ def c16():
     """门禁脚本被静默削权时，下游门禁照常「通过」——本项即该空档的封口。
 
     设此项的由来：C01~C15 看的是治理域、契约、冻结档案、发布产物与两个出包脚本，
-    唯独没看「门禁自己」。`githooks/` 下七件是 pre-commit / commit-msg / pre-push 的执行体：
+    唯独没看「门禁自己」。`githooks/` 下九件是 pre-commit / commit-msg / pre-push / post-checkout / post-merge 的执行体：
     删掉 git 版本闸门、删掉工作区完整性、删掉 50MB 体积闸门、把 core.hooksPath 改回
     默认的 .git/hooks —— 这四种改动都不会让 C01~C15 变红，提交与推送照样放行。
     2026-12-09 那轮「受控文件在工作区无声消失三次、门禁静默失效」正是走的这个空档。
@@ -1571,14 +1571,15 @@ def c16():
     脚本重构但语义在位仍 PASS；反之删防线、把 hooksPath 指回默认、或让防线顺序倒置
     （体积闸门挪到自检之后即失去 fail-fast 意义），一律 FAIL。
     """
-    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下七件齐备、"
+    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下九件齐备、`post-checkout` / `post-merge` 两件在场快照钩子真调 `方案/工具/工作区在场快照.py record` 且 fail-open（见 C29）、"
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
             "逐段在位、`pre-push` 六道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
             "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
             "放行标记串齐备、`check-worktree-integrity.sh` 的缺失判据（` D` 形态·status 读取·读取失败阻断·恢复提示·豁免开关）与 C27 同口径；说明.md 按节同源登记")
     钩 = os.path.join(ZHC, "githooks")
     必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
-            "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1")
+            "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1",
+            "post-checkout", "post-merge")  # 后两件 39.44.35 新增，见 C29
     缺件 = [n for n in 必件 if not os.path.isfile(os.path.join(钩, n))]
     if 缺件:
         记("C16", 条款, "FAIL", "门禁脚本缺失：" + "、".join(缺件), 钩)
@@ -3154,9 +3155,75 @@ def c28():
       "与 C26（裸库 pre-squash 分支 ≡ 台账）、C27（工作区文件 ≡ HEAD 树）同属「实物在场」一族，"
       "差别只在被核对象：本项核 `.git` 里的引用锚点")
 
+# ------------------------------------------- C29 在场快照钩子在位且 fail-open
+def c29():
+    """「文件在工作区无声成批消失」已发生五次，每次现场都只剩结果、没有过程。
+
+    39.44.34 那次的窗口已被两条前后快照夹住：fetch --prune 之后缺失 0，`git switch main`
+    之后 2009 件全失（全落 `方案/`，且该目录 CreationTime 与其他顶层目录不同，判为整目录被删后
+    由 restore 重建）。可 E1 受控实验（main <-> feat 来回切两次）复现不出来，说明还缺前置条件 ——
+    事后反推只能到「大概是切换」，钉不到秒级，更钉不到具体子命令。
+
+    根因一天不定，「事后查得清是哪一步干的」就必须先到位：post-checkout / post-merge 在每次
+    检出、合并之后无条件落一条在场快照，下次消失时 diff 相邻两条即知。本项核这两件钩子
+    自身四个不能失真的点：
+      a) 真调 方案/工具/工作区在场快照.py record —— 换工具、或只留说明不真调，快照就没有了；
+      b) 从仓库根执行（git rev-parse --show-toplevel）—— 子目录里检出时相对路径错位，
+         快照会落到别处的 temp 下，等于没落；
+      c) fail-open —— 快照是取证手段不是门禁：python 缺失、工具缺失、写盘失败都不许阻断
+         检出与合并，故须兜底 exit 0 且不得出现非零退出；
+      d) 备注标记互异（hook:post-checkout / hook:post-merge）—— 否则快照里分不清是检出
+         还是合并留下的，物证价值减半。
+
+    与 C16 的分工：C16 只核九件在位与门禁语义，不判这两件的取证口径；本项专判取证口径。
+    两件钩子若被削成「只打印不落盘」，C16 照样 PASS（文件在、hooksPath 对），只有本项会红。
+    """
+    条款 = ("在场快照钩子在位：`githooks/post-checkout` 与 `githooks/post-merge` 两件齐备、"
+            "均真调 `方案/工具/工作区在场快照.py record`、均从仓库根执行（`git rev-parse --show-toplevel`）、"
+            "均 fail-open（兜底 `exit 0` 且无任何非零退出，绝不阻断检出与合并）、"
+            "备注标记以 `hook:` 开头且两件互异")
+    钩 = os.path.join(ZHC, "githooks")
+    工具 = os.path.join(ZHC, "方案", "工具", "工作区在场快照.py")
+    件 = ("post-checkout", "post-merge")
+    缺件 = [n for n in 件 if not os.path.isfile(os.path.join(钩, n))]
+    if 缺件:
+        记("C29", 条款, "FAIL", "在场快照钩子缺失：" + "、".join(缺件),
+          "这两件是「工作区无声成批消失」唯一的过程物证来源；缺一件即该动作类型的发生时刻不再有快照，"
+          "下次消失又只能看结果")
+        return
+    if not os.path.isfile(工具):
+        记("C29", 条款, "FAIL", "快照工具缺失：" + 工具,
+          "钩子在位而工具不在，等于每次检出都空跑一遍；工具受 HEAD 控制，恢复用 git restore --worktree -- .")
+        return
+    问题 = []
+    事实 = []
+    for n in 件:
+        文 = io.open(os.path.join(钩, n), encoding="utf-8", errors="replace").read()
+        if "工作区在场快照.py" not in 文:
+            问题.append(n + " 未调用 方案/工具/工作区在场快照.py")
+        if not re.search(r"\brecord\b", 文):
+            问题.append(n + " 未传 record 子命令（diff / list 只读旧数据，不落快照）")
+        if "rev-parse --show-toplevel" not in 文:
+            问题.append(n + " 未从仓库根执行：子目录里检出时相对路径错位，快照会落到别处")
+        if not re.search(r"(?m)^\s*exit\s+0\s*$", 文):
+            问题.append(n + " 缺兜底 exit 0：快照失败会连带阻断检出/合并（快照是取证手段，不是门禁）")
+        if re.search(r"(?m)^\s*exit\s+[1-9]", 文):
+            问题.append(n + " 存在非零退出：违反 fail-open 约定")
+        if ("hook:" + n) not in 文:
+            问题.append(n + " 备注未带 `hook:" + n + "`：快照里分不清是检出还是合并留下的")
+        事实.append(n + " " + str(len(文.encode("utf-8"))) + " 字节")
+    if 问题:
+        记("C29", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
+        return
+    记("C29", 条款, "PASS",
+      "；".join(事实) + " 两件均调快照 record 且 fail-open，备注标记互异",
+      "与 C27（工作区文件 ≡ HEAD 树）同属「实物在场」一族：C27 判「此刻在不在」，"
+      "本项保证「每次检出/合并都留下时刻与形态」。第 5 次消失（39.44.34）已把窗口收窄到 "
+      "git switch 一步，但受控实验复现不出 —— 根因未定之前先把取证点固化，避免第 6 次又只剩结果")
+
 
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

@@ -13,6 +13,12 @@ githooks/pre-push    text eol=lf
 # 必须逐件登记——漏登记时 eol 属性为 unspecified，换机检出成 CRLF 即「钩子从不拦」。
 # C20 的第 ③ 条判据（任一文件 eol 不得为 unspecified）正是为这类漏登记设的红灯。
 githooks/commit-msg  text eol=lf
+# 39.44.35 补：post-checkout / post-merge 是第八、第九件钩子，同样无扩展名、不被通配覆盖。
+# 这两件与 commit-msg 有一处同类风险叠加：它们由 sh 解释（CRLF 即 `$'\r': command not found`），
+# 且比 commit-msg 更隐蔽——commit-msg 出错会当场拦住提交，而这两件本身 fail-open，
+# 换行一旦被检出成 CRLF，表现是「钩子静默不干活」：不报错、不阻断、快照永远不落。
+githooks/post-checkout text eol=lf
+githooks/post-merge    text eol=lf
 
 # 39.44.22 补：githooks/ 下的 sh 执行件不止上面两个钩子本体。
 # `check-git-version.sh` / `check-worktree-integrity.sh` 由 pre-commit、pre-push 用 `.` 引入，
