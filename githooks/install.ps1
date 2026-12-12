@@ -44,7 +44,11 @@ Write-Host "core.hooksPath = $resolved"
 #   check-worktree-integrity.sh  工作区受控文件完整性（2026-12-09 加固）
 # commit-msg（39.44.26 新增）：提交信息字节门禁，与 pre-commit / pre-push 同为 sh 执行件，
 #   同样要求 LF，故一并纳入本循环的「在位 + CRLF 归一」处理，不另写一段。
-foreach ($h in @('pre-commit', 'pre-push', 'commit-msg', 'check-git-version.sh', 'check-worktree-integrity.sh')) {
+# post-checkout / post-merge（39.44.35 新增）：工作区在场快照钩子，每次检出 / 合并之后落一条快照，
+#   用来把「文件无声成批消失」的时间点钉到秒级。同属 sh 执行件、同受 LF 约束，一并纳入本循环。
+#   特别注意：这两件是 fail-open 的（任何失败都 exit 0，绝不阻断检出），所以 CRLF 检出既不会报错
+#   也不会拦人，只会让快照永远不落 —— 比 fail-closed 钩子更难发现，更该在安装期就归一。
+foreach ($h in @('pre-commit', 'pre-push', 'commit-msg', 'post-checkout', 'post-merge', 'check-git-version.sh', 'check-worktree-integrity.sh')) {
     $f = Join-Path $hooksDir $h
     if (-not (Test-Path $f)) {
         Write-Host "[FAIL] 缺少门禁文件: $h" -ForegroundColor Red
@@ -105,7 +109,7 @@ if ($InstallRefGuards) {
 
 # 5) 清理 .git/hooks 下的同名旧副本，避免两处漂移
 $legacy = Join-Path $root '.git/hooks'
-foreach ($h in @('pre-commit', 'pre-push', 'commit-msg')) {
+foreach ($h in @('pre-commit', 'pre-push', 'commit-msg', 'post-checkout', 'post-merge')) {
     $old = Join-Path $legacy $h
     if (Test-Path $old) {
         $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
