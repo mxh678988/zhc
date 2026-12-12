@@ -27,16 +27,9 @@ if (-not (Test-Path $hooksDir)) {
     exit 1
 }
 
-# 1) 指向库内正本（相对仓库根，随克隆迁移）
-git -C $root config core.hooksPath 'githooks'
-if ($LASTEXITCODE -ne 0) {
-    Write-Host '[FAIL] 写入 core.hooksPath 失败' -ForegroundColor Red
-    exit 1
-}
+# 1) 钩子安装（core.hooksPath）挪到第 6 步：镜像必须在 CRLF 归一之后复制，
+#    否则镜像拿到的是归一前字节，C30 的「镜像 ≡ 正本」判据当场就不成立。
 
-# 2) 校验：git 是否真的从库内目录解析钩子
-$resolved = (git -C $root config --get core.hooksPath).Trim()
-Write-Host "core.hooksPath = $resolved"
 
 # 共用脚本不是钩子，而是被两个钩子 source 的，同受 LF 约束：
 # CRLF 会让 sh 报 $'\r': command not found，闸门静默失效。
@@ -118,5 +111,47 @@ foreach ($h in @('pre-commit', 'pre-push', 'commit-msg', 'post-checkout', 'post-
     }
 }
 
-Write-Host '[PASS] 门禁钩子安装完成：core.hooksPath = githooks（正本随仓库版本管理）'
+# 6) 安装钩子镜像并指向镜像目录（39.44.36 新增）
+#    由来：E1~E8 受控实验确认本机 Git 2.47.1.windows 在「目标目录内文件集减少时」
+#    会整目录删除且不重建（第 5 次 2009 件、第 6 次 6 件均为此形，status 只剩 ' D'）。
+#    钩子若只存在于工作区 githooks/，同一缺陷可让全部门禁一并哑火。.git/ 不参与检出，
+#    镜像不受该缺陷影响；正本仍入库、仍逐件可回溯，镜像只是执行副本。
+$mirrorDir = Join-Path $root '.git/zhc-hooks'
+New-Item -ItemType Directory -Path $mirrorDir -Force | Out-Null
+$mirrorFiles = @('pre-commit', 'pre-push', 'commit-msg', 'post-checkout', 'post-merge',
+                 'check-git-version.sh', 'check-worktree-integrity.sh', 'sync-origin-ref.ps1', 'install.ps1')
+foreach ($mf in $mirrorFiles) {
+    $src = Join-Path $hooksDir $mf
+    if (-not (Test-Path $src)) {
+        Write-Host "[FAIL] 缺少钩子正本: $src" -ForegroundColor Red
+        exit 1
+    }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $mirrorDir $mf) -Force
+}
+Write-Host "[ OK ] 钩子镜像已安装: .git/zhc-hooks（$($mirrorFiles.Count) 件）" -ForegroundColor Green
+
+git -C $root config core.hooksPath '.git/zhc-hooks'
+if ($LASTEXITCODE -ne 0) {
+    Write-Host '[FAIL] 写入 core.hooksPath 失败' -ForegroundColor Red
+    exit 1
+}
+$resolved = (git -C $root config --get core.hooksPath).Trim()
+Write-Host "core.hooksPath = $resolved"
+if ($resolved -ne '.git/zhc-hooks') {
+    Write-Host "[FAIL] core.hooksPath = $resolved（应为 .git/zhc-hooks）" -ForegroundColor Red
+    exit 1
+}
+$drift = @()
+foreach ($mf in $mirrorFiles) {
+    $h1 = (Get-FileHash -LiteralPath (Join-Path $hooksDir $mf) -Algorithm SHA256).Hash
+    $h2 = (Get-FileHash -LiteralPath (Join-Path $mirrorDir $mf) -Algorithm SHA256).Hash
+    if ($h1 -ne $h2) { $drift += $mf }
+}
+if ($drift.Count -gt 0) {
+    Write-Host ("[FAIL] 镜像与正本不一致：" + ($drift -join '、')) -ForegroundColor Red
+    exit 1
+}
+Write-Host "[ OK ] 镜像与正本逐件一致（$($mirrorFiles.Count) 件 SHA256 相符）" -ForegroundColor Green
+
+Write-Host '[PASS] 门禁钩子安装完成：core.hooksPath = .git/zhc-hooks（镜像为执行副本，正本 githooks/ 随仓库版本管理）'
 exit 0
