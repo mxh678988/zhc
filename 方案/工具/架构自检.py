@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C27。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C28。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -2971,8 +2971,111 @@ def c27():
       "上都判，不依赖 commit / push 触发；字节口径不归本项（C24 判行尾属性、C25 判副本与主件）")
 
 
+# ------------------------------------------- C28 本地引用在场 ≡ 远端实物
+def c28():
+    """引用「无声消失」和文件「无声消失」是同一种病，只是这次丢的是 `.git` 里的 ref。
+
+    设此项的由来（2026-12-12，第五次记录的同型事件，首次落在引用层）：39.44.31 收口时
+    `git rev-parse origin/main` 报 `fatal: Needed a single revision`，再看
+    `git for-each-ref refs/remotes/` 只剩 `backup/*`——`refs/remotes/origin/` 下的跟踪引用
+    整体没了，而此前每一次 fetch 都成功过。`git fetch origin` 一次即复原，说明远端与对象都在，
+    丢的只是本地这几行 ref 记录。
+
+    危害在于它**不报错**：此后 `git status` 照报「基于 origin/main，但 upstream 已消失」，
+    `git log --oneline origin/main..HEAD` 之类比对静默变成空结果，收口时「三方对齐」这句
+    话变成一句无人能证的断言——C27 管工作区文件、C26 管裸库分支，都不管本地这几个锚点。
+
+    判据：
+      ① `refs/heads/<主干>`、`refs/remotes/origin/<主干>`、`refs/remotes/backup/<主干>`
+         三个引用须存在（主干默认 `main`，可用环境变量 `ZHC_TRUNK` 覆盖）；
+      ② 主干不得落后于 `origin/<主干>`：`origin/<主干>` 须等于主干或是主干的祖先
+         （本地领先未推属正常，不判；远端有本地没有的提交才判 FAIL，此时须先 fetch + merge）；
+      ③ 已配置 `remote.origin.url` 而 `origin/<主干>` 缺失判 FAIL 并给 `git fetch origin`；
+         `remote.backup.url` 指向本机且目录存在时同理给 `git fetch backup`，指向别处或不可达
+         则降 WARN（网络类问题不该阻断提交）；
+      ④ git 不可用记 WARN 不记 FAIL，理由同 C20~C27。
+    """
+    条款 = ("本地引用在场：`refs/heads/<主干>`、`refs/remotes/origin/<主干>`、`refs/remotes/backup/<主干>` "
+            "三个引用须存在且主干不落后于 `origin/<主干>`（远端须等于主干或为其祖先，本地领先未推不判）；"
+            "已配置远端而跟踪引用缺失判 FAIL 并给 `git fetch` 恢复命令，备份远端不在本机降 WARN；"
+            "git 不可用记 WARN")
+    主干名 = os.environ.get("ZHC_TRUNK", "main")
+
+    def 取引(引用):
+        r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", 引用],
+                           cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        return r.stdout.decode("utf-8", "ignore").strip() if r.returncode == 0 else ""
+
+    def 取配(键):
+        r = subprocess.run(["git", "config", "--get", 键],
+                           cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        return r.stdout.decode("utf-8", "ignore").strip() if r.returncode == 0 else ""
+
+    def 是祖先(早, 晚):
+        r = subprocess.run(["git", "merge-base", "--is-ancestor", 早, 晚],
+                           cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        return r.returncode == 0
+
+    try:
+        主干 = 取引("refs/heads/" + 主干名)
+        源引 = 取引("refs/remotes/origin/" + 主干名)
+        备引 = 取引("refs/remotes/backup/" + 主干名)
+        源址 = 取配("remote.origin.url")
+        备址 = 取配("remote.backup.url")
+    except Exception as 异:
+        记("C28", 条款, "WARN", "git 不可用，本地引用在场率无从现取",
+          type(异).__name__ + "：" + str(异)[:200] + "（无 git 环境不该被误判为架构漂移）")
+        return
+
+    if not 主干:
+        记("C28", 条款, "FAIL", "本地主干引用 `refs/heads/" + 主干名 + "` 不存在",
+          "分支名不符（可用 ZHC_TRUNK 指定）或提取失败；主干引用是收口比对的原点，缺了后面几项都无从判")
+        return
+
+    问题 = []
+    事实 = []
+    降级 = []
+    事实.append("主干 " + 主干名 + " " + 主干[:7])
+
+    if 源引:
+        事实.append("origin " + 源引[:7])
+        if 源引 != 主干 and not 是祖先(源引, 主干):
+            问题.append("主干落后或分叉于 origin/" + 主干名 + "（远端有本地没有的提交），"
+                        "须 git fetch origin 后 git merge --ff-only origin/" + 主干名)
+    else:
+        if 源址:
+            问题.append("`refs/remotes/origin/" + 主干名 + "` 缺失（远端 " + 源址[:60]
+                        + " 已配置）；恢复：git fetch origin")
+        else:
+            事实.append("origin 未配置")
+
+    if 备引:
+        事实.append("backup " + 备引[:7])
+    else:
+        if 备址:
+            本地备 = os.path.isdir(备址) if not (备址.startswith("http") or 备址.startswith("git@")) else False
+            if 本地备:
+                问题.append("`refs/remotes/backup/" + 主干名 + "` 缺失（本机裸库 " + 备址
+                            + " 在场）；恢复：git fetch backup")
+            else:
+                降级.append("备份远端 " + 备址[:50] + " 非本机路径或不可达，backup 跟踪引用缺失只记 WARN")
+        else:
+            事实.append("backup 未配置")
+
+    if 问题:
+        记("C28", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题)
+          + "；引用无声消失不会让任何 git 命令报错，只会让「三方对齐」这类比对静默变空")
+        return
+    if 降级:
+        记("C28", 条款, "WARN", "；".join(事实), "；".join(降级))
+        return
+    记("C28", 条款, "PASS", "；".join(事实) + " 三个引用齐备且主干不落后于 origin",
+      "与 C26（裸库 pre-squash 分支 ≡ 台账）、C27（工作区文件 ≡ HEAD 树）同属「实物在场」一族，"
+      "差别只在被核对象：本项核 `.git` 里的引用锚点")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
