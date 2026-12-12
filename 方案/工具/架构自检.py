@@ -1571,7 +1571,7 @@ def c16():
     脚本重构但语义在位仍 PASS；反之删防线、把 hooksPath 指回默认、或让防线顺序倒置
     （体积闸门挪到自检之后即失去 fail-fast 意义），一律 FAIL。
     """
-    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `githooks`、`githooks/` 下九件齐备、`post-checkout` / `post-merge` 两件在场快照钩子真调 `方案/工具/工作区在场快照.py record` 且 fail-open（见 C29）、"
+    条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `.git/zhc-hooks`（旧安装态 `githooks` 亦认）、`githooks/` 下九件齐备、`post-checkout` / `post-merge` 两件在场快照钩子真调 `方案/工具/工作区在场快照.py record` 且 fail-open（见 C29）、"
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
             "逐段在位、`pre-push` 六道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
             "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
@@ -1588,21 +1588,23 @@ def c16():
 
     # ① 钩子必须真的被调用：core.hooksPath 一旦指回默认，githooks/ 下的正本全成摆设。
     #    分两种在役形态，任何一种成立都不算失效：
-    #      a) 已安装态：.git/config 的 hooksPath 指向 githooks（本机工作副本，实测取值）；
+    #      a) 已安装态：.git/config 的 hooksPath 指向 .git/zhc-hooks（39.44.36 起为镜像目录，
+    #         旧安装态仍可能是 githooks —— 两者都算在役，语义差别与同源校验归 C30）；
     #      b) 干净检出态（CI / 新克隆）：.git/config 无 hooksPath —— 此时退而核「安装脚本
-    #         是否仍把 core.hooksPath 写成 githooks」，且门禁不依赖本地钩子，由 CI 服务端
+    #         是否仍把 core.hooksPath 写成 .git/zhc-hooks」，且门禁不依赖本地钩子，由 CI 服务端
     #         整跑一遍兜底（C17 保证该清单与本地实现同源，服务端触发绕不过去）。
     #    若配置里 hooksPath 存在却指向别处，那是主动改道，仍然是 FAIL。
     配置 = os.path.join(ZHC, ".git", "config")
     安装文 = io.open(os.path.join(钩, "install.ps1"), encoding="utf-8", errors="replace").read()
-    if not re.search(r"config\s+core\.hooksPath\s+['\"]?githooks['\"]?", 安装文):
-        问题.append("install.ps1 未把 core.hooksPath 写为 githooks（新克隆按此安装后钩子仍不被调用）")
+    if not re.search(r"config\s+core\.hooksPath\s+['\"]?\.git/zhc-hooks['\"]?", 安装文):
+        问题.append("install.ps1 未把 core.hooksPath 写为 .git/zhc-hooks（新克隆按此安装后钩子仍不被调用"
+                    "或仍只指向工作区正本，见 C30）")
     hooks_ok = None  # None = 干净检出态，未安装钩子
     if os.path.isfile(配置):
         配置文 = io.open(配置, encoding="utf-8", errors="replace").read()
         m_钩 = re.search(r"^\s*hooksPath\s*=\s*(\S+)\s*$", 配置文, re.M)
         if m_钩 is not None:
-            hooks_ok = (m_钩.group(1) == "githooks")
+            hooks_ok = (m_钩.group(1) in (".git/zhc-hooks", "githooks"))
             if not hooks_ok:
                 问题.append("core.hooksPath 指向 %s（钩子不被调用，全部门禁形同虚设）" % m_钩.group(1))
 
@@ -3222,8 +3224,92 @@ def c29():
       "git switch 一步，但受控实验复现不出 —— 根因未定之前先把取证点固化，避免第 6 次又只剩结果")
 
 
+def c30():
+    """门禁执行副本与入库正本同源：钩子不能只在工作区里「有一份」。
+
+    由来（39.44.36）：E1~E8 受控实验确认本机 Git 2.47.1.windows 在「目标目录内文件集
+    减少时」会整目录删除且不重建 —— 第 5 次 2009 件（整个 方案/ 被删后重建）、第 6 次
+    6 件（githooks/ 被删）都是这个形状：checkout 之后 status 只剩 ` D`、rc=0、stderr 空。
+    门禁因此拆成三层：C27 判「此刻受控文件在不在」，C29 判「消失时留没留证」，
+    本项判「门禁自身还有没有一份删不掉的可执行副本」。
+
+    `.git/zhc-hooks` 不参与检出，同一缺陷删不到它；正本 `githooks/` 仍入库、仍逐件可回溯，
+    镜像只是执行副本，由 `githooks/install.ps1` 安装。
+
+    判据（一律现读，不硬编码行号与措辞）：
+    a) 镜像在役时九件必须逐件 SHA256 与 `githooks/` 正本相符 —— 改了正本忘了重跑
+       install.ps1，在役执行的是旧版，门禁「说的」和「做的」是两回事，而这种漂移
+       不会让任何其他项变红；
+    b) `core.hooksPath` 已指向 `.git/zhc-hooks` 而目录不在 = 在役执行体为空，FAIL；
+    c) 镜像整体缺失（CI 干净检出、换机后未安装）记 WARN 不阻断：CI 由服务端整跑可验证
+       子集兜底，本地未安装态另由 C16 的干净检出分支覆盖。
+    """
+    条款 = ("门禁执行副本与入库正本同源：`githooks/install.ps1` 把九件安装到 `.git/zhc-hooks` 并令 "
+            "`core.hooksPath` 指向该目录；镜像在役时九件逐件 SHA256 ≡ `githooks/` 正本，缺件或字节漂移一律 FAIL；"
+            "镜像整体缺失（干净检出态）记 WARN 并提示安装命令")
+    钩 = os.path.join(ZHC, "githooks")
+    镜像 = os.path.join(ZHC, ".git", "zhc-hooks")
+    必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
+            "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1",
+            "post-checkout", "post-merge")
+    安装路径 = os.path.join(钩, "install.ps1")
+    安装文 = (io.open(安装路径, encoding="utf-8", errors="replace").read()
+              if os.path.isfile(安装路径) else "")
+    由安装脚本承载 = (".git/zhc-hooks" in 安装文)
+
+    配置 = os.path.join(ZHC, ".git", "config")
+    在役 = None  # None = 未安装口径
+    if os.path.isfile(配置):
+        配置文 = io.open(配置, encoding="utf-8", errors="replace").read()
+        m_钩 = re.search(r"^\s*hooksPath\s*=\s*(\S+)\s*$", 配置文, re.M)
+        if m_钩 is not None:
+            在役 = m_钩.group(1)
+
+    if not os.path.isdir(镜像):
+        if 在役 == ".git/zhc-hooks":
+            记("C30", 条款, "FAIL", "core.hooksPath 指向 .git/zhc-hooks，但该目录不存在",
+              "在役执行体为空：所有钩子都不会被调用，门禁静默失效。"
+              "修复：powershell -ExecutionPolicy Bypass -File githooks/install.ps1")
+            return
+        记("C30", 条款, "WARN",
+          "镜像未安装（干净检出态 / 换机后未安装）；core.hooksPath = " + (在役 or "未设置"),
+          "本项未阻断：CI 由服务端整跑可验证子集兜底。本地要装门禁镜像："
+          "powershell -ExecutionPolicy Bypass -File githooks/install.ps1")
+        return
+
+    缺件 = [n for n in 必件 if not os.path.isfile(os.path.join(镜像, n))]
+    漂移 = []
+    for n in 必件:
+        a = os.path.join(钩, n)
+        b = os.path.join(镜像, n)
+        if not os.path.isfile(a) or not os.path.isfile(b):
+            continue
+        ha = hashlib.sha256(io.open(a, "rb").read()).hexdigest()
+        hb = hashlib.sha256(io.open(b, "rb").read()).hexdigest()
+        if ha != hb:
+            漂移.append(n)
+    问题 = []
+    if 缺件:
+        问题.append("镜像缺件：" + "、".join(缺件))
+    if 漂移:
+        问题.append("镜像与正本字节不一致：" + "、".join(漂移) + "（改了正本未重跑 install.ps1）")
+    if not 由安装脚本承载:
+        问题.append("install.ps1 未承载镜像安装（.git/zhc-hooks 不是它的产物，换机即丢）")
+    if 问题:
+        记("C30", 条款, "FAIL",
+          "镜像在位 %d/%d 件 / 漂移 %d 件" % (len(必件) - len(缺件), len(必件), len(漂移)),
+          "；".join(问题) + "。修复：powershell -ExecutionPolicy Bypass -File githooks/install.ps1")
+        return
+    记("C30", 条款, "PASS",
+      "镜像 .git/zhc-hooks %d 件逐件 SHA256 ≡ githooks/ 正本；core.hooksPath = %s"
+      % (len(必件), 在役 or "未设置"),
+      "与 C27（此刻在不在）、C29（消失时留没留证）同属「实物在场」一族：本项守的是"
+      "「门禁自身删不掉的那一份」。第 6 次消失后判据已从 switch/pull 换成「目标目录内文件集减少」，"
+      "而 .git/ 不在检出范围，镜像正是该判据的对策")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
