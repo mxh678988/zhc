@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C26。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C27。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -1575,7 +1575,7 @@ def c16():
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
             "逐段在位、`pre-push` 六道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
             "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
-            "放行标记串齐备；说明.md 按节同源登记")
+            "放行标记串齐备、`check-worktree-integrity.sh` 的缺失判据（` D` 形态·status 读取·读取失败阻断·恢复提示·豁免开关）与 C27 同口径；说明.md 按节同源登记")
     钩 = os.path.join(ZHC, "githooks")
     必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
             "check-worktree-integrity.sh", "install.ps1", "sync-origin-ref.ps1")
@@ -1618,6 +1618,26 @@ def c16():
         问题.append("check-git-version.sh 未提供 [git-version] 拦截信息（版本闸门可能已空壳）")
     if len(完整性.strip()) < 500:
         问题.append("check-worktree-integrity.sh 内容过短，受控文件清单疑似被清空")
+
+    # ②' 工作区完整性件自身的判据不得被改成放行（2026-12-12，随 C27 同批加固）
+    #     C27 与这件共用同一个「缺失」定义：porcelain 的 ` D`（第 1 列空格、第 2 列 D），
+    #     即「索引未改、工作区文件没了」。若钩子哪天被改成认 `D `（有意删除）或把 exit 1
+    #     摘掉，两处就各说一套：自检判得出缺件，提交当场却放行，门的语义就此分叉。
+    #     本段只核语义在位，不硬编码行号与措辞，脚本重排重构仍 PASS。
+    完整性检查 = (
+        ("缺失形态按 ' D ' 匹配", r"case\s+\"?\$_zhc_line\"?\s+in\s+[\s\S]{0,120}?' D '"),
+        ("git status --porcelain 读取", r"status\s+--porcelain"),
+        ("读取失败按阻断处理", r'\$zhc_wt_rc"?\s*-ne\s+0'),
+        ("恢复提示 git checkout -- .", r"git\s+checkout\s+--\s+\."),
+        ("豁免开关 ZHC_SKIP_WTCHECK", r"ZHC_SKIP_WTCHECK"),
+    )
+    for 名, pat in 完整性检查:
+        if not re.search(pat, 完整性):
+            问题.append("check-worktree-integrity.sh 缺「" + 名 + "」，"
+                        "与 C27 的缺失判据已不同口径")
+    if len(re.findall(r"exit\s+1", 完整性)) < 2:
+        问题.append("check-worktree-integrity.sh 的 exit 1 少于 2 处：读取失败阻断与缺件阻断缺一，"
+                    "疑似有分支只打印不阻断")
 
     # ③ pre-commit 三段：缺任一段即等于该段门禁消失
     段检查 = (
@@ -2884,8 +2904,75 @@ def c26():
     记("C26", 条款, 判定, "；".join(摘要), "；".join(问题))
 
 
+# ------------------------------------------- C27 受控文件工作区在场 ≡ HEAD 树
+def c27():
+    """受控文件在工作区「无声消失」时，任何只读文件的动作都看不出来——本项封这个空档。
+
+    设此项的由来（2026-12-12，第四次记录）：本轮开工时 `方案/` 下 2007 个受控文件集体变 ` D`
+    （`HEAD` 树完好、索引未改、磁盘上没了），而当时连跑 26 项架构自检仍全绿——受检的关键件
+    恰好在场，缺的正是自检不读的那两千件。同型事件此前已有三次：39.32（钩子件消失，两道本地
+    门禁静默失效）、39.40.4（2006 件，`pre-push` 因找不到 `架构自检.py` 才暴露）、39.42.4
+    （`sync-origin-ref.ps1` 消失，完全无感），三次都不是人工删除，触发动作两次至今未定位。
+
+    已有防护 `githooks/check-worktree-integrity.sh` 只在 commit / push 那一刻生效：只读文件的
+    场合（架构自检、CI、开工前的现状核对、脚本调用）一次都拦不到。本项把同一判据搬进自检，
+    让「工作区缺件」在任何一次自检里当场现形，而不是等下一次提交才发现。
+
+    判据双路取并：
+      ① `git status --porcelain` 里 ` D`（第 1 列空格、第 2 列 D：索引未改、工作区缺失）
+         —— 与钩子同口径，保证两处对「缺失」的定义不会各说一套；
+      ② `git ls-tree -r HEAD` 逐件核对在场 —— 兜住 `--assume-unchanged` / `core.ignoreStat`
+         一类把 ① 判哑的设置（此时 status 照报干净，文件却是真没了）。
+    只判在场不判字节：字节口径归 C24 / C25，` M` / `??` 等其余形态不属本项。
+    git 不可用记 WARN 不记 FAIL，理由同 C20~C26：无 git 环境不该被误判为架构漂移。
+    """
+    条款 = ("受控文件工作区在场：已入库文件不得在工作区无声消失——`git status --porcelain` 中不得存在 "
+            "` D` 条目（索引未改、工作区缺失），且 `git ls-tree -r HEAD` 逐件须在工作区在场"
+            "（兜住 `--assume-unchanged` 等把状态判哑的设置）；缺失即 FAIL 并给出恢复命令，"
+            "只判在场不判字节（字节口径归 C24 / C25）；git 不可用记 WARN")
+    try:
+        状 = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"],
+                           cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        if 状.returncode != 0:
+            raise OSError("git status EXIT=" + str(状.returncode) + "："
+                          + 状.stderr.decode("utf-8", "ignore")[:160])
+        树 = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+                           cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        if 树.returncode != 0:
+            raise OSError("git ls-tree EXIT=" + str(树.returncode) + "："
+                          + 树.stderr.decode("utf-8", "ignore")[:160])
+    except Exception as 异:
+        记("C27", 条款, "WARN", "git 不可用，受控文件在工作区的在场率无从现取",
+          type(异).__name__ + "：" + str(异)[:200] + "（无 git 环境不该被误判为架构漂移）")
+        return
+
+    全 = [x for x in 树.stdout.decode("utf-8", "ignore").split("\0") if x]
+    if not 全:
+        记("C27", 条款, "FAIL", "`git ls-tree -r HEAD` 返回空",
+          "`HEAD` 树无法枚举则本项无从判、等同放行；须确认是否在仓库根运行、`HEAD` 是否有效")
+        return
+    状缺 = [行[3:] for 行 in 状.stdout.decode("utf-8", "ignore").splitlines()
+            if 行.startswith(" D ")]
+    树缺 = [rel for rel in 全 if not os.path.lexists(os.path.join(ZHC, *rel.split("/")))]
+    缺失 = sorted(set(状缺) | set(树缺))
+
+    if 缺失:
+        示例 = "、".join(缺失[:10]) + ("…" if len(缺失) > 10 else "")
+        记("C27", 条款, "FAIL",
+          "`HEAD` 受控 " + str(len(全)) + " 件，工作区缺失 " + str(len(缺失)) + " 件（status 报 ` D` "
+          + str(len(状缺)) + " 件、ls-tree 逐件核缺 " + str(len(树缺)) + " 件）",
+          "缺失件示例：" + 示例 + "；恢复：git restore --worktree -- .（或旧写法 git checkout -- .）；"
+          "禁止 git add / checkout -f / 重建索引——这类消失已四次发生且都不是人工删除，"
+          "缺文件不会让 commit / push 报错，只会让门禁静默失效")
+        return
+    记("C27", 条款, "PASS",
+      "`HEAD` 受控 " + str(len(全)) + " 件全部在工作区在场；` D` 0 件、ls-tree 逐件核缺 0 件",
+      "与 githooks/check-worktree-integrity.sh 同口径（缺失形态均为 ` D`），但本项在每次自检与 CI "
+      "上都判，不依赖 commit / push 触发；字节口径不归本项（C24 判行尾属性、C25 判副本与主件）")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
