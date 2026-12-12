@@ -1923,6 +1923,10 @@ def c18():
     ④ 各分支须指向可达提交且互不重复，重复指向说明同一版本被塞了两遍，留档台账名不副实；
     ⑤ 提交信息含版本标签者单列 WARN 而非 FAIL：tip 常是合并当天追加的修正提交（消息写的是修了什么），
        版本标签留在更早的提交里，把这条判成 FAIL 等于逼人事后改写留档库、污染证据。
+      ⑥ ⑤ 的 WARN 允许被「既存裁定」豁免：裁定落在库内台账 `方案/基线数据/留档标签既存裁定.json`，
+       条目须绑定裁定当时的 tip 全 sha——tip 一变裁定立即失效、退回 WARN 待重裁；台账不存在则照旧判 WARN，
+       不可解析 fail-closed 判 FAIL，条目的分支在裸库已消失判 WARN 要求清账。豁免只对现有物件成立，
+       不提供任何「忽略某分支」的通用开关——否则 ③ 的反向堵漏会被人用一个开关长期关掉。
 
     边界说明：裸库是库外留存件，克隆本仓库不附带。裸库不在本机时本项降为 WARN 并说明，
     不判 FAIL——门禁不能因为「这台机器没装留档库」就把推送拦死；但在本机（pre-push 钩子侧）它必须为真。
@@ -1931,7 +1935,8 @@ def c18():
             "`39.44.<序号>[字母][-序号]` 口径、各自指向可达提交且互不重复、每个分支的版本基准须在 "
             "`分发/说明.md` 有对应小节标题登记、说明.md 中带 PR 引用的版本小节必须在裸库有留档分支"
             "（反向堵漏）；分支提交信息含版本标签者单列 WARN（tip 常为合并当天追加的修正提交，"
-            "不得因此改写留档库）")
+            "不得因此改写留档库），既存无标签件可按台账 `方案/基线数据/留档标签既存裁定.json` 豁免，"
+            "条目须绑定裁定当时 tip 全 sha（tip 一变即失效、不可解析 fail-closed、孤儿条目判 WARN 要求清账）")
     说明 = os.path.join(ZHC, "分发", "说明.md")
     镜像 = (os.environ.get("ZHC_MIRROR")
           or os.path.join(os.path.dirname(ZHC), os.path.basename(ZHC) + "-mirror.git"))
@@ -2023,15 +2028,55 @@ def c18():
         if len(组) > 1:
             问题.append("多个留档分支指向同一提交（重复留档）：" + "、".join(sorted(组)) + " → " + 币[:8])
 
+    # ⑤ 的既存裁定（2026-12-12，39.44.33）：⑤ 判 WARN 的三件（pre-squash/39.44.19、39.44.23、39.44.27）
+    # 是留档库里已经凝固的证据——它们的 tip 提交信息写的是「修了什么」而非版本号，而改写留档库等于销毁
+    # 证据（⑤ 存在的理由）。一条永远挂在不可修复物件上的 WARN，实际效果是「每天看一眼红灯然后无视」，
+    # 与本项存在的意义相反；但直接删掉 ⑤ 又会让新的无标签 tip 静默通过。故把「已裁定」搬到台账：
+    # 裁定必须绑定裁定当时的 tip 全 sha，tip 一变立即失效并退回 WARN；台账不存在时保持原判（不强加依赖），
+    # 不可解析判 FAIL（fail-closed），条目对应的分支在裸库已无则判 WARN 要求清账——豁免只对现有物件成立。
+    裁件 = os.path.join(基线目录, "留档标签既存裁定.json")
+    已裁, 裁警, 裁错 = {}, [], []
+    if os.path.isfile(裁件):
+        try:
+            裁条 = json.loads(io.open(裁件, encoding="utf-8").read()).get("裁定")
+            if not isinstance(裁条, list):
+                raise ValueError("顶层无「裁定」数组")
+        except Exception as 错:
+            裁条 = []
+            裁错.append("留档标签既存裁定台账不可解析（fail-closed，按未裁定处理）：" + str(错)[:160])
+        for 项 in 裁条:
+            if not isinstance(项, dict):
+                裁错.append("裁定条目不是对象：" + repr(项)[:60])
+                continue
+            名 = str(项.get("分支", "")).split("pre-squash/", 1)[-1].strip()
+            sha = str(项.get("tip", "")).strip().lower()
+            if not re.fullmatch(r"39\.44\.\d+[a-z]?(?:-\d+)?", 名) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                裁错.append("裁定条目格式不合口径「" + 名 + "」→ " + (sha[:8] or "空"))
+                continue
+            if 名 not in 分支:
+                裁警.append("裁定条目 pre-squash/" + 名 + " 在裸库已无对应分支（孤儿裁定，须清账）")
+                continue
+            码4, 实 = 取("rev-parse", "refs/heads/pre-squash/" + 名)
+            if 码4 != 0 or 实.strip().lower() != sha:
+                裁警.append("裁定条目 pre-squash/" + 名 + " 的 tip 已变（裁定 " + sha[:8]
+                          + " / 现状 " + (实.strip()[:8] or "不可达") + "），裁定失效须重裁")
+                continue
+            已裁[名] = sha
+    问题.extend(裁错)
+    未裁无标签 = [n for n in 无标签 if n not in 已裁]
+
     摘要 = (f"留档分支 {len(分支)} 个"
             + (f"（已按终态预演扣除本次待删 {len(待删)} 个）" if 待删 else "")
             + f" / 指向互异 {len(指向)} 个；"
             f"说明.md 按节登记 {len(分支) - len(缺登记)}/{len(分支)}；"
             f"反向需留档 {len(需留档)} 节、缺 {len(漏留档)}；"
             f"提交标签同源 {len(分支) - len(无标签)}/{len(分支)}"
-            + ("（" + "、".join(无标签) + " 的 tip 为合并当天追加的修正提交，消息不含版本标签）" if 无标签 else ""))
-    判定 = "FAIL" if 问题 else ("WARN" if 无标签 else "PASS")
-    记("C18", 条款, 判定, 摘要, "；".join(问题) if 问题 else
+            + ("（" + "、".join(未裁无标签) + " 的 tip 为合并当天追加的修正提交，消息不含版本标签）" if 未裁无标签 else "")
+            + ("；标签既存裁定 " + str(len(已裁)) + " 个（" + "、".join(sorted(已裁))
+               + "，台账绑定 tip 全 sha，tip 一变即失效重判）" if 已裁 else ""))
+    判定 = "FAIL" if 问题 else ("WARN" if (未裁无标签 or 裁警) else "PASS")
+    记("C18", 条款, 判定, 摘要,
+       "；".join(问题 + 裁警) if (问题 or 裁警) else
        ("留档分支台账自洽；如出现反向缺件或重复指向，本条即变红"))
 
 
