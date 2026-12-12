@@ -2974,6 +2974,8 @@ def c27():
     条款 = ("受控文件工作区在场：已入库文件不得在工作区无声消失——`git status --porcelain` 中不得存在 "
             "` D` 条目（索引未改、工作区缺失），且 `git ls-tree -r HEAD` 逐件须在工作区在场"
             "（兜住 `--assume-unchanged` 等把状态判哑的设置）；缺失即 FAIL 并给出恢复命令，"
+            "证据须按顶层目录给出缺失分布（各目录缺失数 / 该目录受控件数），单目录缺失 ≥20 件且"
+            "占缺失总量 ≥80% 时判「成批消失」并点名该子树，散落缺失不判；"
             "只判在场不判字节（字节口径归 C24 / C25）；git 不可用记 WARN")
     try:
         状 = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"],
@@ -3001,17 +3003,50 @@ def c27():
     树缺 = [rel for rel in 全 if not os.path.lexists(os.path.join(ZHC, *rel.split("/")))]
     缺失 = sorted(set(状缺) | set(树缺))
 
+    # 顶层目录读数：在「缺了多少件」之外补一个「缺在哪、是不是整棵子树没了」的维度。
+    # 39.44.33 那次 2008 件全落在 `方案/` 子树、其他目录 0 件，而摘要只报总数 + 前 10 件名字，
+    # 光看摘要分不出「成批消失」还是「散落误删」——这两种形态的处置完全不同，故单列。
+    def 顶层(rel):
+        return rel.split("/")[0] if "/" in rel else "(仓库根)"
+
+    目录全 = {}
+    for rel in 全:
+        目录全[顶层(rel)] = 目录全.get(顶层(rel), 0) + 1
+
     if 缺失:
-        示例 = "、".join(缺失[:10]) + ("…" if len(缺失) > 10 else "")
+        目录缺 = {}
+        for rel in 缺失:
+            目录缺[顶层(rel)] = 目录缺.get(顶层(rel), 0) + 1
+        分布 = sorted(目录缺.items(), key=lambda kv: (-kv[1], kv[0]))
+        分布文 = "；".join(
+            k + " " + str(v) + "/" + str(目录全.get(k, v)) + " 件（"
+            + "%.1f" % (v * 100.0 / 目录全[k] if 目录全.get(k) else 100.0) + "%）"
+            for k, v in 分布[:8])
+        if len(分布) > 8:
+            分布文 += "；另有 " + str(len(分布) - 8) + " 个顶层目录各缺少量"
+        成批 = [k for k, v in 分布 if v >= 20 and v * 5 >= len(缺失) * 4]
+        形态 = ("成批消失：缺失集中在 " + "、".join(成批) + " 内，与 39.32 / 39.40.4 / 39.42.4 / "
+                "39.44.33 四次的共同形态一致（均非人工删除）" if 成批
+                else "散落缺失：无单目录 ≥20 件且占缺失 ≥80% 的集中形态，按零星缺失处理")
+        示例 = []
+        for k, _ in 分布:
+            示例.extend([r for r in 缺失 if 顶层(r) == k][:3])
+            if len(示例) >= 10:
+                break
+        示例 = 示例[:10]
         记("C27", 条款, "FAIL",
           "`HEAD` 受控 " + str(len(全)) + " 件，工作区缺失 " + str(len(缺失)) + " 件（status 报 ` D` "
-          + str(len(状缺)) + " 件、ls-tree 逐件核缺 " + str(len(树缺)) + " 件）",
-          "缺失件示例：" + 示例 + "；恢复：git restore --worktree -- .（或旧写法 git checkout -- .）；"
-          "禁止 git add / checkout -f / 重建索引——这类消失已四次发生且都不是人工删除，"
-          "缺文件不会让 commit / push 报错，只会让门禁静默失效")
+          + str(len(状缺)) + " 件、ls-tree 逐件核缺 " + str(len(树缺)) + " 件）；" + 形态,
+          "缺失分布（顶层目录 缺失/受控）：" + 分布文
+          + "；缺失件示例（每目录至多 3 件：" + "、".join(示例)
+          + ("…" if len(缺失) > len(示例) else "") + "）；恢复：git restore --worktree -- ."
+          "（或旧写法 git checkout -- .）；禁止 git add / checkout -f / 重建索引——这类消失已四次发生"
+          "且都不是人工删除，缺文件不会让 commit / push 报错，只会让门禁静默失效；"
+          "要定位「哪一步动作让它消失」用 方案/工具/工作区在场快照.py record 与 diff")
         return
     记("C27", 条款, "PASS",
-      "`HEAD` 受控 " + str(len(全)) + " 件全部在工作区在场；` D` 0 件、ls-tree 逐件核缺 0 件",
+      "`HEAD` 受控 " + str(len(全)) + " 件全部在工作区在场（分属 " + str(len(目录全))
+      + " 个顶层目录）；` D` 0 件、ls-tree 逐件核缺 0 件",
       "与 githooks/check-worktree-integrity.sh 同口径（缺失形态均为 ` D`），但本项在每次自检与 CI "
       "上都判，不依赖 commit / push 触发；字节口径不归本项（C24 判行尾属性、C25 判副本与主件）")
 
