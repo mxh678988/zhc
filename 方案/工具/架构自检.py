@@ -3514,15 +3514,17 @@ def c34():
       a) 执行态文件（`.py` / `.ps1` / `.bat` / `.cmd` / `.sh`，排除 `.git` / `temp` / `分发`）
          的非注释行里不得出现 fetch 与 prune 开关（`--prune` 或 `-p`）同行的命令形态——
          注释里陈述历史不算，docstring 与示例里当用法给出则算；
-      b) `方案/收口速查_1.0.md` 须同源登记四件：第 6.8 条、显式 refspec `+refs/heads/`、
-         `ls-remote --heads` 核远端手径、「不再单独」的纪律措辞；
+      b) `方案/收口速查_1.0.md` 须同源登记五件：第 6.8 条、显式 refspec `+refs/heads/`、
+         `ls-remote --heads` 核远端手径、「不再单独」的纪律措辞、以及删单条 origin 引用
+         （`update-ref -d`）后必复验 `origin/main` 的口径（同日第二次复现，见 6.8 末条）；
       c) C28 实现段须给出显式 refspec 兜底（含 `+refs/heads/`）——提示若只剩普通 fetch，
          等于把人引向一条已知失效的恢复路径。
     """
     条款 = ("远端手径与恢复口径同源：执行态文件（`.py`/`.ps1`/`.bat`/`.cmd`/`.sh`，除 `.git`/`temp`/`分发`）"
             "的非注释行不得把带 `--prune` 的 fetch 当可用手径（本仓库实测会整片清空 `refs/remotes/origin/*`）；"
             "`方案/收口速查_1.0.md` 须登记第 6.8 条、显式 refspec `+refs/heads/`、`ls-remote --heads` 与"
-            "「不再单独」纪律；C28 的恢复提示须含显式 refspec 兜底")
+            "「不再单独」纪律，以及删单条 origin 引用（`update-ref -d`）后必复验 `origin/main` 的口径；"
+            "C28 的恢复提示须含显式 refspec 兜底")
     速查 = os.path.join(ZHC, "方案", "收口速查_1.0.md")
     问题, 事实 = [], []
     注释头 = ("#", "//", "::", "REM ", "rem ", ";")
@@ -3562,7 +3564,8 @@ def c34():
         for 标, 名 in (("6.8", "第 6.8 条"),
                        ("+refs/heads/", "显式 refspec 恢复口径"),
                        ("ls-remote --heads", "远端实物核查手径"),
-                       ("不再单独", "「不再单独 --prune」纪律措辞")):
+                       ("不再单独", "「不再单独 --prune」纪律措辞"),
+                       ("update-ref -d", "删单条 origin 引用后必复验的口径")):
             if 标 not in 速查文:
                 问题.append("收口速查缺「" + 名 + "」（未找到 `" + 标 + "`）")
         事实.append("速查 %d 字节" % len(速查文.encode("utf-8")))
@@ -3578,7 +3581,7 @@ def c34():
     if 问题:
         记("C34", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
         return
-    记("C34", 条款, "PASS", "；".join(事实) + " 执行态无 prune 手径、速查四件齐备、C28 提示带显式 refspec",
+    记("C34", 条款, "PASS", "；".join(事实) + " 执行态无 prune 手径、速查五件齐备、C28 提示带显式 refspec",
       "与 C17（清单 ≡ 实现）、C19（说明.md ≡ 实现）同属「同源」一族，差别在被核对象："
       "C17 核「服务端跑的与本地实现同源」，本项核「文档纪律与执行态提示同源」。"
       "反向实测两例：在 `方案/工具/` 下投一个含带 `--prune` 的 fetch 的探针脚本 → FAIL 并点出相对路径"
