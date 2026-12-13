@@ -59,8 +59,13 @@ EXIT_NOGIT = 3
 
 
 def 走Git(*参数):
+    # GIT_OPTIONAL_LOCKS=0：本工具跑在 post-checkout / post-merge 钩子内，此刻 git 主进程
+    # 正在收尾索引。若 `git status` 顺手去刷新索引，就会与主进程争 .git/index.lock ——
+    # 轻则 status 报 fatal，重则留下 0 字节残留锁，下一次 add / commit / switch 无声失败
+    # （C32 判的就是这种锁）。本工具只读盘点，不需要刷新索引，故一律关掉可选锁。
     return subprocess.run(["git"] + list(参数), cwd=仓库,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300,
+                          env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
 
 
 def 顶层(相对路径):
@@ -97,11 +102,30 @@ def 现取():
 
     脏 = [行 for 行 in 状.stdout.decode("utf-8", "ignore").splitlines()
           if 行 and not 行.startswith(" D ")]
+
+    # 三值同取：HEAD 树件数 / 索引件数 / 磁盘在场件数。
+    # 单看「缺失件数」分不清是「磁盘少了」还是「索引压根没登记」：
+    # 前者 git restore 能补回，后者 restore 补不回（索引里没有就不写），两者处置不同。
+    索 = 走Git("ls-files", "-z")
+    索全 = ([x for x in 索.stdout.decode("utf-8", "ignore").split("\0") if x]
+            if 索.returncode == 0 else [])
+    树件数 = len(全)
+    索引件数 = len(索全)
+    在场件数 = 树件数 - len(树缺)
+    索集 = set(索全)
+    树集 = set(全)
+
     return {
         "时间": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "HEAD": 头值,
         "分支": 支,
         "受控件数": len(全),
+        "树件数": 树件数,
+        "索引件数": 索引件数,
+        "磁盘在场件数": 在场件数,
+        "三值一致": (树件数 == 索引件数 == 在场件数),
+        "索引多于树": len(索集 - 树集),
+        "索引少于树": len(树集 - 索集),
         "缺失件数": len(缺),
         "缺失_来自status": len(状缺),
         "缺失_来自lstree": len(树缺),
@@ -143,6 +167,10 @@ def 存缺失清单(快照):
                 % (快照["时间"], 快照["HEAD"] or "(未知)", 快照["分支"] or "(未知)"))
         f.write("# 共 %d 件；按顶层目录：%s\n"
                 % (快照["缺失件数"], json.dumps(快照["目录缺失"], ensure_ascii=False)))
+        if "树件数" in 快照:
+            f.write("# 三值：HEAD 树 %d / 索引 %d / 磁盘在场 %d（%s）\n"
+                    % (快照["树件数"], 快照["索引件数"], 快照["磁盘在场件数"],
+                       "一致" if 快照.get("三值一致") else "不一致"))
         f.write("# 恢复：git restore --worktree -- .（禁止 git add / checkout -f / 重建索引）\n\n")
         for rel in 快照["缺失清单"]:
             f.write(rel + "\n")
@@ -164,6 +192,14 @@ def 打印快照(快照, 备注=""):
     print("       受控 %d 件 / 缺失 %d 件（status %d、ls-tree %d）；其他状态行 %d"
           % (快照["受控件数"], 快照["缺失件数"], 快照["缺失_来自status"],
              快照["缺失_来自lstree"], 快照["其他状态行数"]))
+    if "树件数" in 快照:
+        if 快照.get("三值一致"):
+            同 = "一致"
+        else:
+            同 = ("**不一致**：索引多于树 %d 件、少于树 %d 件"
+                  % (快照.get("索引多于树", 0), 快照.get("索引少于树", 0)))
+        print("       三值：HEAD 树 %d / 索引 %d / 磁盘在场 %d —— %s"
+              % (快照["树件数"], 快照["索引件数"], 快照["磁盘在场件数"], 同))
     if 快照["缺失件数"]:
         print("       缺失分布：" + (目 or "(无)"))
         批 = 成批(快照)

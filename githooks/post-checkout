@@ -12,6 +12,10 @@
 
 [ "$ZHC_SKIP_SNAPSHOT" = "1" ] && exit 0
 
+# 钩子期间 git 主进程正在收尾索引：本钩子及其子命令一律不得刷新索引、不得抢 index.lock，
+# 否则会留下 0 字节残留锁，让下一次 add / commit / switch 无声失败。
+export GIT_OPTIONAL_LOCKS=0
+
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$root" 2>/dev/null || exit 0
 
@@ -28,9 +32,36 @@ py=$(pick_py) || exit 0
 out=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
     --note "hook:post-checkout prev=${1:-} new=${2:-} switch=${3:-}" 2>&1) || true
 case "$out" in
-*"缺失 0 件"*) exit 0 ;;
+*"缺失 0 件"*) : ;;
+*)
+    printf '%s\n' "$out" >&2
+    printf '[工作区在场快照] 检出后发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+    ;;
 esac
-printf '%s\n' "$out" >&2
-printf '[工作区在场快照] 检出后发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+
+# 延后二次采样（39.44.34 的教训）：那次快照在钩子返回时点记的是「缺失 0 件」，
+# 而文件是在钩子返回之后才没的 —— 删除已执行、随后写回被拒，0 秒的采样点正好落在
+# 故障窗口之前。故分支切换（switch=1）时默认再等 ZHC_SNAPSHOT_DELAY 秒（默认 3）采一次，
+# 备注带 :late，两条快照一前一后夹住整个窗口。纯文件检出（switch=0）不延后，免得拖慢日常。
+if [ "${3:-}" = "1" ]; then
+    # 变量名必须 ASCII：sh 的标识符只认 [A-Za-z0-9_]，用中文名会赋值失败，
+    # 再经 2>/dev/null 一吞就成了「延后采样静默不跑」—— 正是要防的那种静默失效。
+    delay=${ZHC_SNAPSHOT_DELAY:-3}
+    case "$delay" in
+    ''|*[!0-9]*) delay=3 ;;
+    esac
+    if [ "$delay" -gt 0 ]; then
+        sleep "$delay"
+        out2=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+            --note "hook:post-checkout:late prev=${1:-} new=${2:-} switch=${3:-} delay=${delay}" 2>&1) || true
+        case "$out2" in
+        *"缺失 0 件"*) : ;;
+        *)
+            printf '%s\n' "$out2" >&2
+            printf '[工作区在场快照] 延后采样发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+            ;;
+        esac
+    fi
+fi
 
 exit 0
