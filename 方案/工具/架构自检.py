@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C28。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C32。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 ZHC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .../output/zhc
 FZROOT = os.path.join(ZHC, "推理", "冻结")
@@ -3367,8 +3368,62 @@ def c31():
     记("C31", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
 
 
+def c32():
+    """门禁链再稳，也架不住「git 命令根本没跑起来」被静默吞掉。
+
+    39.44.37 收口当轮踩到：GitHub Desktop 进程反复创建 `.git/index.lock`，
+    `git add` / `git commit` 遇锁即失败，但 PowerShell 重定向把输出吞掉之后，
+    表现成了「钩子全绿、就是没提交」——门禁 PASS 却什么都没落地，是最难自查的一类假绿。
+    锁本身不是错误（并发操作瞬间必然存在），但**滞留**的锁一定是上一轮的残骸，
+    且它会让后续每一次自动化提交继续无声失败。
+
+    判据：
+    a) 扫 `.git/` 下的 `*.lock` 与 `refs/**/*.lock`、`worktrees/**/*.lock`；
+    b) 锁龄 ≥ 10 分钟判 WARN（残留），证据给相对路径、字节数、锁龄（分钟）；
+    c) 锁龄 < 10 分钟视为并发操作在途，记 PASS 但列出，便于对照「到底谁在用」；
+    d) 无锁 PASS。
+
+    只判 WARN 不判 FAIL：git 自身在 add/commit/fetch 期间合法持有锁，CI 并发跑多份
+    自检时也会瞬时出现，判 FAIL 会把正常并发误判成故障。本项也不清锁（本脚本只读）、
+    不判工作区完整性（C16 / C27 判）、不判门禁语义（C16 判）。
+    """
+    条款 = ("git 操作前置自检：`.git/` 下不得滞留陈旧锁文件（`*.lock` / `refs/**/*.lock` / "
+            "`worktrees/**/*.lock`）；锁龄 ≥ 10 分钟判 WARN 并给出路径、字节数与锁龄——"
+            "滞留锁会让 add / commit 无声失败而钩子照旧全绿")
+    git目录 = os.path.join(ZHC, ".git")
+    if not os.path.isdir(git目录):
+        记("C32", 条款, "WARN", "`.git` 不在（干净导出态或非仓库）", "无 .git 目录，本项无从判定")
+        return
+    候选 = glob.glob(os.path.join(git目录, "*.lock"))
+    for pat in ("refs/**/*.lock", "worktrees/**/*.lock"):
+        候选.extend(glob.glob(os.path.join(git目录, pat), recursive=True))
+    现在 = time.time()
+    陈旧, 在途 = [], []
+    for p in sorted(set(候选)):
+        try:
+            龄 = 现在 - os.path.getmtime(p)
+            字节 = os.path.getsize(p)
+        except OSError:
+            continue
+        条 = "%s（%d B，锁龄 %.0f 分钟）" % (
+            os.path.relpath(p, ZHC).replace("\\", "/"), 字节, 龄 / 60.0)
+        (陈旧 if 龄 >= 600 else 在途).append(条)
+    if 陈旧:
+        记("C32", 条款, "WARN",
+           "陈旧锁 %d 件、在途锁 %d 件" % (len(陈旧), len(在途)),
+           "；".join(陈旧) + "。滞留锁会让 `git add` / `commit` 以非零码失败且常无提示，"
+           "自动化若重定向了输出就表现为「钩子通过却没提交」；确认无进程在用后移走该锁再重试")
+    elif 在途:
+        记("C32", 条款, "PASS",
+           "锁 %d 件，锁龄均 < 10 分钟，判为并发操作在途" % len(在途),
+           "；".join(在途))
+    else:
+        记("C32", 条款, "PASS", "`.git` 下无滞留锁文件",
+           "已扫 `.git/*.lock`、`refs/**/*.lock`、`worktrees/**/*.lock`")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
