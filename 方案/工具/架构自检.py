@@ -3184,7 +3184,9 @@ def c29():
     条款 = ("在场快照钩子在位：`githooks/post-checkout` 与 `githooks/post-merge` 两件齐备、"
             "均真调 `方案/工具/工作区在场快照.py record`、均从仓库根执行（`git rev-parse --show-toplevel`）、"
             "均 fail-open（兜底 `exit 0` 且无任何非零退出，绝不阻断检出与合并）、"
-            "备注标记以 `hook:` 开头且两件互异")
+            "备注标记以 `hook:` 开头且两件互异、均带 `:late` 延后二次采样（0 秒那条永远落在故障窗口之前，"
+            "窗口内的实况只有延迟采样看得见）、均 `export GIT_OPTIONAL_LOCKS=0`（钩子期 git 主进程正在收尾索引，"
+            "快照内任何 git 子命令都不得抢 `.git/index.lock`，否则留下 0 字节残留锁让后续 git 命令无声失败）")
     钩 = os.path.join(ZHC, "githooks")
     工具 = os.path.join(ZHC, "方案", "工具", "工作区在场快照.py")
     件 = ("post-checkout", "post-merge")
@@ -3214,6 +3216,14 @@ def c29():
             问题.append(n + " 存在非零退出：违反 fail-open 约定")
         if ("hook:" + n) not in 文:
             问题.append(n + " 备注未带 `hook:" + n + "`：快照里分不清是检出还是合并留下的")
+        if ":late" not in 文:
+            问题.append(n + " 缺 `:late` 延后二次采样：0 秒那条永远采在故障窗口之前，"
+                      "窗口内的实况只有延迟采样才看得见（post-checkout 实测：0 秒记「缺失 0 件」，"
+                      "而批删之后的写回发生在钩子返回之后）")
+        if "GIT_OPTIONAL_LOCKS=0" not in 文:
+            问题.append(n + " 未 `export GIT_OPTIONAL_LOCKS=0`：钩子期 git 主进程正在收尾索引，"
+                      "快照里的 `git status` 会去刷新索引、抢 `.git/index.lock`，留下 0 字节残留锁，"
+                      "下一次 add / commit / switch 无声失败（实测复现过）")
         事实.append(n + " " + str(len(文.encode("utf-8"))) + " 字节")
     if 问题:
         记("C29", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
