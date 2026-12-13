@@ -1644,8 +1644,8 @@ def c16():
 
     # ③ pre-commit 三段：缺任一段即等于该段门禁消失
     段检查 = (
-        ("git 版本闸门", r'\.\s*"\$root/githooks/check-git-version\.sh"'),
-        ("工作区完整性", r'\.\s*"\$root/githooks/check-worktree-integrity\.sh"'),
+        ("git 版本闸门", r'\.\s*"\$(?:hook_dir|root/githooks)/check-git-version\.sh"'),
+        ("工作区完整性", r'\.\s*"\$(?:hook_dir|root/githooks)/check-worktree-integrity\.sh"'),
         ("敏感路径黑名单", r"diff\s+--cached\s+--name-only"),
         ("密钥特征扫描", r"BEGIN\s\[A-Z \]\*PRIVATE KEY"),
         ("结构兜底", r"deny_shape="),
@@ -1676,8 +1676,8 @@ def c16():
 
     # ④ pre-push 六道防线 + 放行标记
     道检查 = (
-        ("防线 2-0 版本闸门", r'\.\s*"\$root/githooks/check-git-version\.sh"'),
-        ("防线 2-0b 工作区完整性", r'\.\s*"\$root/githooks/check-worktree-integrity\.sh"'),
+        ("防线 2-0 版本闸门", r'\.\s*"\$(?:hook_dir|root/githooks)/check-git-version\.sh"'),
+        ("防线 2-0b 工作区完整性", r'\.\s*"\$(?:hook_dir|root/githooks)/check-worktree-integrity\.sh"'),
         ("防线 2-1 架构自检", r'python\s+-X\s+utf8\s+"\$root/方案/工具/架构自检\.py"'),
         ("防线 2-2 体积闸门", r"MAX_BYTES\s*=\s*52428800"),
         ("防线 2-3 敏感路径", r"sens_path="),
@@ -3307,9 +3307,68 @@ def c30():
       "「门禁自身删不掉的那一份」。第 6 次消失后判据已从 switch/pull 换成「目标目录内文件集减少」，"
       "而 .git/ 不在检出范围，镜像正是该判据的对策")
 
+# ------------------------------------------- C31 钩子运行期自足（镜像不依赖正本）
+def c31():
+    """C30 管住了「镜像 ≡ 正本」，没管「镜像能不能独立跑」。
+
+    九件逐件 SHA256 同源只说明 .git/zhc-hooks 与 githooks/ 字节一致；而 pre-commit /
+    pre-push 里的 source 原先写死 `$root/githooks/...` —— 那是「按仓库根拼正本路径」，
+    不是「按钩子自己的位置找同目录件」。这个差别只在正本缺失那一刻显形：
+    39.44.36 实测 T6 把 githooks/ 整体删掉后 `bash .git/zhc-hooks/pre-commit` rc=1，
+    err 报 `D:/DevEnv/zhc/githooks/check-git-version.sh: No such file or directory`。
+    挡住是对的（宁挡不放行），但拒绝理由是「缺件」而非「不合规」：门禁本体还在镜像里，
+    却因为去正本取共用件而整体停摆。判据没错，错的是取件路径。
+
+    判据：
+    a) 两钩子须以钩子自身目录（`dirname "$0"`）定位共用件，落成 hook_dir=；
+    b) 两处 source（check-git-version.sh / check-worktree-integrity.sh）须走 `$hook_dir/...`；
+    c) 须保留 `hook_dir="$root/githooks"` 回退：正本直跑态（旧 hooksPath=githooks）与
+       镜像缺共用件时兜底，两态都成立；
+    d) 镜像在场时实测两共用件确在镜像目录内 —— 自足前提是「镜像里真有这两件」。
+
+    边界：不判共用件内部语义（C16 判）、不判镜像与正本同源（C30 判）、不真跑钩子
+    （真跑需要一次可提交的改动，代价过高，静态判据已足以卡住回退）。
+    """
+    条款 = ("钩子运行期自足：`pre-commit` / `pre-push` 须以钩子自身目录（`dirname \"$0\"`）定位 "
+            "`check-git-version.sh` / `check-worktree-integrity.sh` 并保留 `$root/githooks` 回退；"
+            "镜像在场时两件须随镜像安装 —— 否则正本 `githooks/` 一旦缺失，镜像里的门禁整体停摆")
+    钩 = os.path.join(ZHC, "githooks")
+    问题 = []
+    细节 = {}
+    for f in ("pre-commit", "pre-push"):
+        p = os.path.join(钩, f)
+        if not os.path.isfile(p):
+            问题.append(f + " 缺失（C16 判九件齐备，本项判其取件路径）")
+            continue
+        文 = io.open(p, encoding="utf-8", errors="replace").read()
+        细节[f] = 文
+        if not re.search(r'hook_dir=\$\(\s*cd\s+"\$\(dirname\s+"\$0"\)"', 文):
+            问题.append(f + " 无 `hook_dir=$(cd \"$(dirname \"$0\")\" ...)`：共用件仍按仓库根拼正本路径，"
+                        "镜像态依赖 githooks/ 在场")
+        for n in ("check-git-version.sh", "check-worktree-integrity.sh"):
+            if not re.search(r'\.\s*"\$hook_dir/' + re.escape(n) + r'"', 文):
+                问题.append(f + " 未从钩子自身目录 source " + n + "：镜像自足失效")
+            if re.search(r'\.\s*"\$root/githooks/' + re.escape(n) + r'"', 文):
+                问题.append(f + " 仍以 $root/githooks 单一路径 source " + n + "：正本缺失即整体停摆")
+        if 'hook_dir="$root/githooks"' not in 文:
+            问题.append(f + ' 缺 `hook_dir="$root/githooks"` 回退：正本直跑态 / 镜像缺件时无兜底')
+
+    镜像 = os.path.join(ZHC, ".git", "zhc-hooks")
+    if os.path.isdir(镜像):
+        缺镜 = [n for n in ("check-git-version.sh", "check-worktree-integrity.sh")
+                if not os.path.isfile(os.path.join(镜像, n))]
+        if 缺镜:
+            问题.append("镜像内缺共用件：" + "、".join(缺镜) + "（自足前提不成立，重跑 install.ps1）")
+        摘要镜 = "镜像在场，共用件 " + ("齐备" if not 缺镜 else "缺") + "；"
+    else:
+        摘要镜 = "镜像未安装（干净检出态）；"
+    摘要 = (摘要镜 + "；".join(f"{f} {len(v.encode('utf-8'))} B" for f, v in 细节.items())
+            + "；取件路径 " + ("自足" if not 问题 else "存疑"))
+    记("C31", 条款, "PASS" if not 问题 else "FAIL", 摘要, "；".join(问题))
+
 
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

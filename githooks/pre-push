@@ -12,18 +12,27 @@
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$root" || exit 1
 
+# ── 共用件定位（39.44.37 自足化）───────────────────────────────
+# 优先取本钩子所在目录：钩子被装进 .git/zhc-hooks 镜像后，即使工作区正本
+#   githooks/ 被检出缺陷删除，版本闸门与完整性门禁仍能运行（此前只能报
+#   「缺件」rc=1 —— 挡住了却没给出「不合规」这个真实原因）。
+# 回退 $root/githooks：正本直跑态（旧 hooksPath=githooks）与镜像缺共用件时兜底。
+# 两态由 C31 把关，C30 管镜像九件与正本逐件同源。
+hook_dir=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+if [ -z "$hook_dir" ] || [ ! -f "$hook_dir/check-git-version.sh" ]; then hook_dir="$root/githooks"; fi
+
 # --- 防线 2-0：git 版本闸门（2026-12-09 加固）---
 # git 2.56.0 对 refs/remotes/* 与多级 loose ref 静默失写：update-ref 返回 0
 # 但 ref 不落盘，fetch 仍报 [new branch]，只有 rev-parse --verify 能发现，
 # 且会留下全 0 值 broken ref 使 show-ref 直接 fatal。推送链路涉及 ref 读写，
 # 跑在缺陷版本上的结果不可信，故在此硬拦截。
-. "$root/githooks/check-git-version.sh"
+. "$hook_dir/check-git-version.sh"
 
 # --- 防线 2-0b：工作区受控文件完整性（2026-12-09 加固）---
 # 受控文件已三次在工作区无声消失（39.32 / 39.40.4 / 39.42.4），
 # 前两次恰好影响别的检查才暴露，第三次完全无感。推上去会让远端与
 # 本地认知不一致，且缺文件时门禁本身可能已静默失效。
-. "$root/githooks/check-worktree-integrity.sh"
+. "$hook_dir/check-worktree-integrity.sh"
 
 MAX_BYTES=52428800
 ZERO=0000000000000000000000000000000000000000
