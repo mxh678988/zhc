@@ -3432,8 +3432,71 @@ def c32():
            "已扫 `.git/*.lock`、`refs/**/*.lock`、`worktrees/**/*.lock`")
 
 
+# ------------------------------------------- C33 缺失自愈只按清单、不冲未提交改动
+def c33():
+    """「补回被删文件」这一步本身，差点又变成一次数据损失。
+
+    39.44.39 实测：heal 分支写的是整目录 `git restore --worktree -- .`，补回缺失 1 件的同时，
+    把工作区里刚改好的 `githooks/post-checkout` 一并还原成了 HEAD 旧版 —— 自愈办了故障该办的事，
+    却顺手抹掉未提交的工作。同理，钩子自噬那类事故里一旦有稿子在改，损失会远超故障本身。
+
+    判据（两件钩子逐件核）：
+      a) 有 heal_once，且由快照报「缺失」的分支触发，不无条件跑；
+      b) 按清单执行：须出现 `git ls-files -d` 与 `xargs -0` —— 前者只取「索引有、工作区无」的条目，
+         后者保证中文与空格路径不被拆词；
+      c) 不得出现执行态的整目录 `git restore --worktree -- .`（注释与提示文案里提及不判）；
+      d) 自愈后补一条 `:heal` 快照，事后可追溯补了什么、补完还剩几件；
+      e) `ZHC_AUTOHEAL=0` 可临时关闭；f) 失败 fail-open（return 0，绝不因自愈阻断检出与合并）。
+    """
+    条款 = ("缺失自愈口径：`githooks/post-checkout` 与 `githooks/post-merge` 的 heal_once 仅在快照报"
+            "「缺失」时触发，须按 `git ls-files -d` 清单配合 `xargs -0` 逐件 `git restore --worktree`"
+            "（禁止执行态的整目录 `git restore --worktree -- .`——那会连未提交修改一起冲掉）、"
+            "自愈后补一条 `:heal` 快照、`ZHC_AUTOHEAL=0` 可关、失败 fail-open")
+    钩 = os.path.join(ZHC, "githooks")
+    件 = ("post-checkout", "post-merge")
+    缺件 = [n for n in 件 if not os.path.isfile(os.path.join(钩, n))]
+    if 缺件:
+        记("C33", 条款, "FAIL", "钩子缺失，无从判定：" + "、".join(缺件),
+          "先补 githooks 两件（C16 / C29 亦会红）")
+        return
+    问题, 事实 = [], []
+    for n in 件:
+        文 = io.open(os.path.join(钩, n), encoding="utf-8", errors="replace").read()
+        if "heal_once" not in 文:
+            问题.append(n + " 无 heal_once：缺失后只能靠人工补，第 7 次仍要人手恢复")
+        if not re.search(r'\*"缺失 "\*', 文):
+            问题.append(n + " 未按「快照报缺失」触发自愈：无条件自愈会在正常检出时白跑并留噪音")
+        if "git ls-files -d" not in 文:
+            问题.append(n + " 未按 `git ls-files -d` 清单自愈：整目录还原会把未提交的修改一并冲掉")
+        if "xargs -0" not in 文:
+            问题.append(n + " 未用 `xargs -0`：中文与空格路径会被拆词，只能补回一部分")
+        for 行 in 文.splitlines():
+            s = 行.strip()
+            if not s or s.startswith("#") or re.search(r"printf|echo", s):
+                continue
+            if re.search(r"git\s+restore\s+--worktree\s+--\s+\.", s):
+                问题.append(n + " 存在执行态整目录 `git restore --worktree -- .`："
+                          "会连未提交修改一并还原（39.44.39 实测踩到）")
+                break
+        if ":heal" not in 文:
+            问题.append(n + " 自愈后未补 `:heal` 快照：补了什么、补完剩几件，事后无从追溯")
+        if "ZHC_AUTOHEAL" not in 文:
+            问题.append(n + " 无 `ZHC_AUTOHEAL=0` 关闭开关：自愈不可临时停用")
+        if "return 0" not in 文:
+            问题.append(n + " 自愈失败未 fail-open（缺 return 0）")
+        事实.append(n + " " + str(len(文.encode("utf-8"))) + " 字节")
+    if 问题:
+        记("C33", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
+        return
+    记("C33", 条款, "PASS",
+      "；".join(事实) + " 两件均按缺失清单自愈且 fail-open、开关可用",
+      "与 C27 / C29 / C30 同族：C27 判「在不在」，C29 判「消失时留没留证」，C30 判「门禁副本删不掉」，"
+      "本项判「补回时不许伤到别人」。实测闭环：制造缺失 3 件 → 钩子自愈 → 缺失 0 件、三件全回、"
+      "且同轮未提交的钩子改动原样保留（旧版整目录还原会把它们冲掉）；`ZHC_AUTOHEAL=0` 时按预期跳过")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

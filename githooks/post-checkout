@@ -29,14 +29,47 @@ pick_py() {
 }
 
 py=$(pick_py) || exit 0
+
+# 自愈（39.44.39）：缺失一旦被采样到就直接补回工作区，不再等人工。
+# 先留证后自愈 —— record 已把缺失清单落进 jsonl，自愈后再补一条 heal 记录，事后可追溯。
+# 关闭方式：ZHC_AUTOHEAL=0
+# 注意：git restore 要写 .git/index，必须临时 unset GIT_OPTIONAL_LOCKS，
+#       否则就被本钩子自己设的 0 挡住，自愈会静默失败。
+# 铁律：只许按「索引有、工作区无」的清单逐件补回，禁止 `git restore --worktree -- .`、
+#       禁止 checkout -f / reset --hard / 重建索引 —— 前者会把未提交的修改一并冲掉
+#       （39.44.39 实测：一次整目录 restore 把刚改好的钩子还原成旧版）。
+heal_once() {
+    [ "$ZHC_AUTOHEAL" = "0" ] && {
+        printf '[工作区在场快照] ZHC_AUTOHEAL=0，跳过自愈，请人工执行：git restore --worktree -- .\n' >&2
+        return 0
+    }
+    missn=$(git ls-files -d 2>/dev/null | wc -l | tr -d ' ')
+    [ "${missn:-0}" = "0" ] && {
+        printf '[工作区在场快照] 无「索引有、工作区无」的条目，跳过自愈\n' >&2
+        return 0
+    }
+    printf '[工作区在场快照] 启用自愈：按缺失清单逐件补回（%s 件）\n' "$missn" >&2
+    if ( unset GIT_OPTIONAL_LOCKS; git ls-files -d -z | xargs -0 -r git restore --worktree -- ) 1>&2 ; then
+        outh=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+            --note "hook:$1:heal" 2>&1) || true
+        printf '%s\n' "$outh" >&2
+    else
+        printf '[工作区在场快照] 自愈失败：git restore 返回非 0，请人工执行：git restore --worktree -- .\n' >&2
+    fi
+    return 0
+}
+
 out=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
     --note "hook:post-checkout prev=${1:-} new=${2:-} switch=${3:-}" 2>&1) || true
 case "$out" in
 *"缺失 0 件"*) : ;;
-*)
+# 只有「缺失」计数明确非 0 才自愈；快照工具缺席 / python 不可用时输出里没有「缺失」字样，
+# 落到最后一个分支保持沉默 —— 否则在没装全工具的检出里每次都会白跑一次 restore。
+*"缺失 "*)
     printf '%s\n' "$out" >&2
-    printf '[工作区在场快照] 检出后发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+    heal_once "post-checkout"
     ;;
+*) : ;;
 esac
 
 # 延后二次采样（39.44.34 的教训）：那次快照在钩子返回时点记的是「缺失 0 件」，
@@ -56,10 +89,11 @@ if [ "${3:-}" = "1" ]; then
             --note "hook:post-checkout:late prev=${1:-} new=${2:-} switch=${3:-} delay=${delay}" 2>&1) || true
         case "$out2" in
         *"缺失 0 件"*) : ;;
-        *)
+        *"缺失 "*)
             printf '%s\n' "$out2" >&2
-            printf '[工作区在场快照] 延后采样发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+            heal_once "post-checkout:late"
             ;;
+        *) : ;;
         esac
     fi
 fi
