@@ -25,14 +25,44 @@ pick_py() {
 }
 
 py=$(pick_py) || exit 0
+
+# 自愈（39.44.39）：与 post-checkout 同源。缺失一旦被采样到就直接补回工作区，不再等人工。
+# 先留证后自愈 —— record 已把缺失清单落进 jsonl，自愈后再补一条 heal 记录，事后可追溯。
+# 关闭方式：ZHC_AUTOHEAL=0
+# 注意：git restore 要写 .git/index，必须临时 unset GIT_OPTIONAL_LOCKS。
+# 铁律：只许按「索引有、工作区无」的清单逐件补回，禁止 `git restore --worktree -- .`、
+#       禁止 checkout -f / reset --hard / 重建索引 —— 前者会把未提交的修改一并冲掉。
+heal_once() {
+    [ "$ZHC_AUTOHEAL" = "0" ] && {
+        printf '[工作区在场快照] ZHC_AUTOHEAL=0，跳过自愈，请人工执行：git restore --worktree -- .\n' >&2
+        return 0
+    }
+    missn=$(git ls-files -d 2>/dev/null | wc -l | tr -d ' ')
+    [ "${missn:-0}" = "0" ] && {
+        printf '[工作区在场快照] 无「索引有、工作区无」的条目，跳过自愈\n' >&2
+        return 0
+    }
+    printf '[工作区在场快照] 启用自愈：按缺失清单逐件补回（%s 件）\n' "$missn" >&2
+    if ( unset GIT_OPTIONAL_LOCKS; git ls-files -d -z | xargs -0 -r git restore --worktree -- ) 1>&2 ; then
+        outh=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+            --note "hook:$1:heal" 2>&1) || true
+        printf '%s\n' "$outh" >&2
+    else
+        printf '[工作区在场快照] 自愈失败：git restore 返回非 0，请人工执行：git restore --worktree -- .\n' >&2
+    fi
+    return 0
+}
+
 out=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
     --note "hook:post-merge squash=${1:-}" 2>&1) || true
 case "$out" in
 *"缺失 0 件"*) : ;;
-*)
+# 同 post-checkout：只有「缺失」计数明确非 0 才自愈，工具缺席时沉默。
+*"缺失 "*)
     printf '%s\n' "$out" >&2
-    printf '[工作区在场快照] 合并后发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+    heal_once "post-merge"
     ;;
+*) : ;;
 esac
 
 # 延后二次采样：与 post-checkout 同源（39.44.34）。合并后的写回同样可能滞后于钩子返回，
@@ -47,10 +77,11 @@ if [ "$delay" -gt 0 ]; then
         --note "hook:post-merge:late squash=${1:-} delay=${delay}" 2>&1) || true
     case "$out2" in
     *"缺失 0 件"*) : ;;
-    *)
+    *"缺失 "*)
         printf '%s\n' "$out2" >&2
-        printf '[工作区在场快照] 延后采样发现工作区缺失，按 C27 处置：git restore --worktree -- .\n' >&2
+        heal_once "post-merge:late"
         ;;
+    *) : ;;
     esac
 fi
 
