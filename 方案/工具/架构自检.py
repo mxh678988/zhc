@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C32。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C34。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -3075,15 +3075,17 @@ def c28():
          三个引用须存在（主干默认 `main`，可用环境变量 `ZHC_TRUNK` 覆盖）；
       ② 主干不得落后于 `origin/<主干>`：`origin/<主干>` 须等于主干或是主干的祖先
          （本地领先未推属正常，不判；远端有本地没有的提交才判 FAIL，此时须先 fetch + merge）；
-      ③ 已配置 `remote.origin.url` 而 `origin/<主干>` 缺失判 FAIL 并给 `git fetch origin`；
+      ③ 已配置 `remote.origin.url` 而 `origin/<主干>` 缺失判 FAIL 并给显式 refspec
+         `git fetch origin +refs/heads/<主干>:refs/remotes/origin/<主干>`——普通 `git fetch origin`
+         在引用被 `--prune` 整片清空后不保证重建（39.44.40 实测，见收口速查 6.8）；
          `remote.backup.url` 指向本机且目录存在时同理给 `git fetch backup`，指向别处或不可达
          则降 WARN（网络类问题不该阻断提交）；
       ④ git 不可用记 WARN 不记 FAIL，理由同 C20~C27。
     """
     条款 = ("本地引用在场：`refs/heads/<主干>`、`refs/remotes/origin/<主干>`、`refs/remotes/backup/<主干>` "
             "三个引用须存在且主干不落后于 `origin/<主干>`（远端须等于主干或为其祖先，本地领先未推不判）；"
-            "已配置远端而跟踪引用缺失判 FAIL 并给 `git fetch` 恢复命令，备份远端不在本机降 WARN；"
-            "git 不可用记 WARN")
+            "已配置远端而跟踪引用缺失判 FAIL 并给显式 refspec 恢复命令（普通 fetch 在引用被 prune 清空后"
+            "不保证重建），备份远端不在本机降 WARN；git 不可用记 WARN")
     主干名 = os.environ.get("ZHC_TRUNK", "main")
 
     def 取引(引用):
@@ -3130,7 +3132,9 @@ def c28():
     else:
         if 源址:
             问题.append("`refs/remotes/origin/" + 主干名 + "` 缺失（远端 " + 源址[:60]
-                        + " 已配置）；恢复：git fetch origin")
+                        + " 已配置）；恢复：git fetch origin +refs/heads/" + 主干名
+                        + ":refs/remotes/origin/" + 主干名
+                        + "（普通 fetch 在引用被 prune 整片清空后不保证重建，见收口速查 6.8）")
         else:
             事实.append("origin 未配置")
 
@@ -3495,8 +3499,94 @@ def c33():
       "且同轮未提交的钩子改动原样保留（旧版整目录还原会把它们冲掉）；`ZHC_AUTOHEAL=0` 时按预期跳过")
 
 
+# ------------------------------------------- C34 远端手径与恢复口径同源
+def c34():
+    """纪律只写在文档里，执行态上下文照旧推荐那条命令，等于没写。
+
+    39.44.40 的由来：6.8 那次事故记下的是「本仓库不再单独执行带 `--prune` 的 fetch」——
+    实测它把 `refs/remotes/origin/*` 整片清空，连 `origin/main` 一起。纪律写进了收口速查，
+    可两处执行态上下文仍在推荐那条命令：快照工具的「典型用法」把带 `--prune` 的 fetch
+    写成收口链路的第一步，照着抄就是照着再踩一遍；C28 的恢复提示只给普通 fetch，
+    而引用被 prune 清空后普通 fetch 不保证重建（当时是靠显式 refspec 才复原的）。
+    文档改了、工具与门禁的提示没改——这正是「写的和用的不是同一套」。
+
+    判据（三处实物现读，不硬编码行号）：
+      a) 执行态文件（`.py` / `.ps1` / `.bat` / `.cmd` / `.sh`，排除 `.git` / `temp` / `分发`）
+         的非注释行里不得出现 fetch 与 prune 开关（`--prune` 或 `-p`）同行的命令形态——
+         注释里陈述历史不算，docstring 与示例里当用法给出则算；
+      b) `方案/收口速查_1.0.md` 须同源登记四件：第 6.8 条、显式 refspec `+refs/heads/`、
+         `ls-remote --heads` 核远端手径、「不再单独」的纪律措辞；
+      c) C28 实现段须给出显式 refspec 兜底（含 `+refs/heads/`）——提示若只剩普通 fetch，
+         等于把人引向一条已知失效的恢复路径。
+    """
+    条款 = ("远端手径与恢复口径同源：执行态文件（`.py`/`.ps1`/`.bat`/`.cmd`/`.sh`，除 `.git`/`temp`/`分发`）"
+            "的非注释行不得把带 `--prune` 的 fetch 当可用手径（本仓库实测会整片清空 `refs/remotes/origin/*`）；"
+            "`方案/收口速查_1.0.md` 须登记第 6.8 条、显式 refspec `+refs/heads/`、`ls-remote --heads` 与"
+            "「不再单独」纪律；C28 的恢复提示须含显式 refspec 兜底")
+    速查 = os.path.join(ZHC, "方案", "收口速查_1.0.md")
+    问题, 事实 = [], []
+    注释头 = ("#", "//", "::", "REM ", "rem ", ";")
+    扫数 = 0
+    命中 = []
+    for r, ds, fs in os.walk(ZHC):
+        ds[:] = [d for d in ds if d not in (".git", "node_modules", "__pycache__", "temp", "样本_base")]
+        for f in fs:
+            if not f.lower().endswith((".py", ".ps1", ".bat", ".cmd", ".sh")):
+                continue
+            p = os.path.join(r, f)
+            rel = os.path.relpath(p, ZHC).replace("\\", "/")
+            if rel.startswith("分发/"):
+                continue
+            扫数 += 1
+            try:
+                文 = io.open(p, encoding="utf-8", errors="replace").read()
+            except Exception:
+                continue
+            for 行 in 文.splitlines():
+                s = 行.strip()
+                if not s or s.startswith(注释头):
+                    continue
+                if re.search(r"git\s+fetch\b[^\r\n]*?(--prune\b|(?<![\w-])-p(?![\w-]))", s):
+                    命中.append(rel)
+                    break
+    事实.append("执行态 " + str(扫数) + " 件，prune 手径 " + str(len(set(命中))) + " 处")
+    if 命中:
+        问题.append("执行态仍把带 `--prune` 的 fetch 当可用手径：" + "、".join(sorted(set(命中)))
+                    + "（核远端改用 `git ls-remote --heads origin`，引用重建用显式 refspec）")
+
+    if not os.path.isfile(速查):
+        问题.append("收口速查缺席：`方案/收口速查_1.0.md` 不在场，纪律无处可落、亦无从同源核")
+        速查文 = ""
+    else:
+        速查文 = io.open(速查, encoding="utf-8").read()
+        for 标, 名 in (("6.8", "第 6.8 条"),
+                       ("+refs/heads/", "显式 refspec 恢复口径"),
+                       ("ls-remote --heads", "远端实物核查手径"),
+                       ("不再单独", "「不再单独 --prune」纪律措辞")):
+            if 标 not in 速查文:
+                问题.append("收口速查缺「" + 名 + "」（未找到 `" + 标 + "`）")
+        事实.append("速查 %d 字节" % len(速查文.encode("utf-8")))
+
+    源文 = io.open(os.path.abspath(__file__), encoding="utf-8").read()
+    m28 = re.search(r"def c28\(\):(.*?)\ndef c29\(", 源文, re.S)
+    if not m28:
+        问题.append("无法切出 c28 实现段（格式改动后须同步本项判据）")
+    elif "+refs/heads/" not in m28.group(1):
+        问题.append("C28 恢复提示未给显式 refspec：引用被 prune 清空后普通 fetch 不保证重建，"
+                    "提示会把人引向已知失效的恢复路径")
+
+    if 问题:
+        记("C34", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
+        return
+    记("C34", 条款, "PASS", "；".join(事实) + " 执行态无 prune 手径、速查四件齐备、C28 提示带显式 refspec",
+      "与 C17（清单 ≡ 实现）、C19（说明.md ≡ 实现）同属「同源」一族，差别在被核对象："
+      "C17 核「服务端跑的与本地实现同源」，本项核「文档纪律与执行态提示同源」。"
+      "反向实测两例：在 `方案/工具/` 下投一个含带 `--prune` 的 fetch 的探针脚本 → FAIL 并点出相对路径"
+      "（注释里的同形文本不触发）；删除探针 → 复原 PASS")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}

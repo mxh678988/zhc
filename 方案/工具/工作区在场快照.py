@@ -36,10 +36,16 @@ C27 与 `githooks/check-worktree-integrity.sh` 都只能在「被调用那一刻
 
 ── 典型用法（收口链路）──────────────────────────────────────────────
   python -X utf8 方案/工具/工作区在场快照.py record --note "开工基线"
-  git fetch origin --prune && python -X utf8 方案/工具/工作区在场快照.py record --note "fetch 后"
+  git fetch origin +refs/heads/main:refs/remotes/origin/main && python -X utf8 方案/工具/工作区在场快照.py record --note "fetch 后"
   git switch main        && python -X utf8 方案/工具/工作区在场快照.py record --note "switch 后"
   git pull --ff-only     && python -X utf8 方案/工具/工作区在场快照.py record --note "pull 后"
   python -X utf8 方案/工具/工作区在场快照.py diff
+
+**本仓库不单独执行带 `--prune` 的 fetch**（39.44.40 实测：它会把 `refs/remotes/origin/*`
+整片清空，连 `origin/main` 一起；此后 `git status` 只淡淡说一句 upstream 没了，
+`git log origin/main..HEAD` 一类比对静默变空）。核远端实物用 `git ls-remote --heads origin`；
+引用真要重建时用上面那条显式 refspec，普通 `fetch` 在引用已被清空后不保证重建。
+详见 `方案/收口速查_1.0.md` 第 6.8 条，该纪律由 C34 机检。
 """
 
 import json
