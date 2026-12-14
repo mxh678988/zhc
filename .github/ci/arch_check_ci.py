@@ -5,6 +5,8 @@ C02 / C08 / C10 / C12 依赖体积较大的发布产物（.vsix、分发/ 二进
 训练产物等），按既定 .gitignore 口径不入库，GitHub 侧无实物可核，故跳过；
 C18 依赖库外的备份裸库 zhc-mirror.git，干净检出环境同样没有；
 C28 依赖本机 origin / backup 的远程跟踪引用，检出环境为 detached HEAD 且无 backup 远端；
+C36 依赖 packed-refs 与远端真值的双向取证，CI 检出内无 backup 远端（packed 里不含
+backup 跟踪引用，属正常「无对象」），origin 侧照常核，故留在可验证子集；
 这六项由本地 pre-commit / pre-push 钩子在完整工作区执行。
 不做任何源码改写，只调用 方案/工具/架构自检.py 中已实现的检查函数。
 """
@@ -15,7 +17,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECKER = os.path.join(ROOT, "方案", "工具", "架构自检.py")
 
-RUN = ["c01", "c03", "c04", "c05", "c06", "c07", "c09", "c11", "c13", "c14", "c15", "c16", "c17", "c19", "c20", "c21", "c22", "c23", "c24", "c25", "c26", "c27", "c29", "c31", "c32", "c33", "c34", "c35"]
+RUN = ["c01", "c03", "c04", "c05", "c06", "c07", "c09", "c11", "c13", "c14", "c15", "c16", "c17", "c19", "c20", "c21", "c22", "c23", "c24", "c25", "c26", "c27", "c29", "c31", "c32", "c33", "c34", "c35", "c36"]
 SKIP = [
     ("C02", "冻结档案 SHA256 逐件核验", "冻结产物含不入库二进制"),
     ("C08", "冻结台账与配套件指纹逐件相符", "配套件含不入库产物"),

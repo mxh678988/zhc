@@ -7,7 +7,7 @@
     python 方案/工具/架构自检.py --json     # 机器读 JSON
     python 方案/工具/架构自检.py -v         # 附每项证据
 
-核验项：C01~C34。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
+核验项：C01~C36。C11 的真值一律从契约件现算、C12 的真值一律从磁盘实物现算、
 C13 的真值一律从契约自身现算、C14 的真值一律从打包脚本与三份文档现读、
 C15 的真值一律从分发出包脚本与说明.md 现读，
 五者均不含硬编码计数与硬编码文件清单——契约、实物或脚本一变而文档/字段不改即 FAIL，
@@ -3652,8 +3652,116 @@ def c35():
       "把防线 2-5 整段移到统一收口之后 → FAIL 并点出「写了也不参与阻断」；复原 → PASS")
 
 
+def c36():
+    """`packed-refs` 里的远端跟踪引用是「陈旧真值」的温床——本项把温床封口。
+
+    设此项的由来：39.44.43 到 39.44.44 两轮收尾反复踩同一处——删远端分支后本地跟踪引用没清，
+    `rev-parse --verify` 的表现分两种，危险的是后者：
+    ① 引用整片消失 → 报 `unknown revision`，属显性错误，C28 当场拦下；
+    ② `packed-refs` 里躺着旧 SHA、loose 已无覆盖 → 同一命令照样退出 0 并返回一个早已被
+       force-push 覆盖的旧 SHA，判据据此放行，全链无人察觉。
+    C35 管「删带斜杠 ref 之前先 pack」，把①的触发器拆掉；本项管「pack 之后 packed 与远端
+    真值是否同源」——两侧合围，②这类静默陈旧值才真正无处藏。
+
+    判两类，均判 FAIL：
+    - 幽灵：packed 内有 `refs/remotes/<rm>/<分支>`、远端已无该分支（远端删了本地没清）；
+    - 静默陈旧值：packed 有、远端有、SHA 不同，且 `.git/<ref>` 无 loose 覆盖——此时
+      `rev-parse` 取到的就是那个旧 SHA。
+    有 loose 覆盖的值差异只记明细不判：loose 优先于 packed，取到的是 loose 的正确值。
+    远端不可达只记 WARN 并明示「未取证、不据此判绿」：取不到不等于没问题，但也不假装查到。
+    """
+    条款 = ("`packed-refs` 内远端跟踪引用须与远端真值同源：无幽灵条目（远端已删的分支）、"
+            "无静默陈旧值（packed 旧 SHA 且无 loose 覆盖，`rev-parse` 会静默返回旧值）；"
+            "幽灵判 FAIL 并给「先 `git pack-refs --all` 再 `git update-ref -d`」手径（顺序颠倒会连带清空，见 C35 防线 2-5）；"
+            "陈旧值判 FAIL 并给显式 refspec 的 fetch 手径；有 loose 覆盖的值差异只记明细；远端不可达记 WARN 并明示未取证")
+    问题, 降级, 事实 = [], [], []
+    try:
+        r = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=ZHC,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        if r.returncode != 0:
+            记("C36", 条款, "WARN", "git 不可用，无法解析 git-dir",
+              r.stderr.decode("utf-8", "ignore")[:200])
+            return
+        目录 = r.stdout.decode("utf-8", "ignore").strip()
+        if not os.path.isabs(目录):
+            目录 = os.path.join(ZHC, 目录)
+        包文 = os.path.join(目录, "packed-refs")
+        if not os.path.exists(包文):
+            记("C36", 条款, "PASS", "无 `.git/packed-refs`（引用全以 loose 存放），本项无对象", "")
+            return
+        包原 = io.open(包文, encoding="utf-8", errors="replace").read()
+    except Exception as e:
+        记("C36", 条款, "WARN", "读取 packed-refs 失败：" + type(e).__name__, str(e)[:200])
+        return
+
+    包 = {}
+    for 行 in 包原.splitlines():
+        行 = 行.strip()
+        if not 行 or 行.startswith("#") or 行.startswith("^"):
+            continue
+        段 = 行.split(" ", 1)
+        if len(段) != 2 or not re.match(r"^[0-9a-f]{40}$", 段[0].strip()):
+            continue
+        if 段[1].strip().startswith("refs/remotes/"):
+            包[段[1].strip()] = 段[0].strip()
+    if not 包:
+        记("C36", 条款, "PASS", "`.git/packed-refs` 内无远端跟踪引用，本项无对象", "")
+        return
+
+    分组 = {}
+    for 名, 指纹 in 包.items():
+        余 = 名[len("refs/remotes/"):]
+        if "/" not in 余:
+            continue
+        远端, 支 = 余.split("/", 1)
+        分组.setdefault(远端, {})[支] = (名, 指纹)
+
+    for 远端 in sorted(分组):
+        try:
+            r = subprocess.run(["git", "ls-remote", "--heads", 远端], cwd=ZHC,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        except Exception as e:
+            降级.append(远端 + " 远端未取证（" + type(e).__name__ + "），本项对其跟踪引用不作判定")
+            continue
+        if r.returncode != 0:
+            降级.append("%s 远端未取证（ls-remote 退出码 %d：%s），本项对其跟踪引用不作判定"
+                      % (远端, r.returncode, r.stderr.decode("utf-8", "ignore").strip()[:80]))
+            continue
+        真 = {}
+        for 行 in r.stdout.decode("utf-8", "ignore").splitlines():
+            if "\trefs/heads/" in 行:
+                哈, 引 = 行.split("\t", 1)
+                真[引.strip()[len("refs/heads/"):]] = 哈.strip()
+        事实.append("%s 跟踪引用 %d 条 / 远端分支 %d 条" % (远端, len(分组[远端]), len(真)))
+        for 支 in sorted(分组[远端]):
+            名, 指纹 = 分组[远端][支]
+            if 支 not in 真:
+                问题.append("幽灵：" + 名 + "（远端 " + 远端 + " 已无 " + 支
+                          + "）；清除须先 `git pack-refs --all` 再 `git update-ref -d " + 名
+                          + "`（顺序颠倒会连带清空同层其他引用，见 C35 防线 2-5）")
+                continue
+            if 真[支] == 指纹:
+                continue
+            if os.path.exists(os.path.join(目录, 名.replace("/", os.sep))):
+                事实.append("packed 与远端值不同但 loose 在场（" + 支 + "），rev-parse 取 loose 值")
+            else:
+                问题.append("静默陈旧值：" + 名 + " packed=" + 指纹[:7] + " 远端=" + 真[支][:7]
+                          + " 且无 loose 覆盖，`rev-parse --verify` 会退出 0 并返回旧 SHA；修复：git fetch "
+                          + 远端 + " +refs/heads/*:refs/remotes/" + 远端 + "/*")
+    if 问题:
+        记("C36", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
+        return
+    if 降级:
+        记("C36", 条款, "WARN", "；".join(事实) + "（" + "；".join(降级) + "）——未取证不据此判绿，须人工复核")
+        return
+    记("C36", 条款, "PASS", "；".join(事实) + " 幽灵 0 条、静默陈旧值 0 条",
+      "与 C35 是同一处温床的两侧：C35 断「删之前有没有先 pack」，本项断「pack 之后 packed 与远端是否同源」。"
+      "反向实测：往 packed-refs 塞一条远端已无的 backup/ghost-probe → FAIL 并给 pack 后的 update-ref -d 手径；"
+      "把 backup/main 的 SHA 改成旧值且不建 loose → FAIL 并点出「静默陈旧值」，并给显式 refspec 的 fetch 手径；复原 → PASS")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34(); c35()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34(); c35(); c36()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
