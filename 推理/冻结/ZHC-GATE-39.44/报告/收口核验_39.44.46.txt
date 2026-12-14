@@ -1,0 +1,36 @@
+[PASS] C01 git 版本
+       git version 2.47.1.windows.1（preferred(2.47.1): D:\DevEnv\Git-2.47.1\cmd\git.exe）
+[PASS] C02 仓库可用性
+       repo=D:\DevEnv\zhc；backup=D:\DevEnv\zhc-mirror.git
+[PASS] C03 当前分支
+       HEAD -> main
+[PASS] C04 本地 main 存在
+       refs/heads/main = 3f7811df8aa2a427511214cbac33b4bff9a8a3c0
+[PASS] C05 跟踪 ref refs/remotes/origin/main
+       EXIT=0，3f7811df8aa2a427511214cbac33b4bff9a8a3c0
+[PASS] C06 三方一致
+       本地 main = origin/main = backup/main = 3f7811df8aa2a427511214cbac33b4bff9a8a3c0
+[PASS] C07 远端分支清单
+       仅 1 条：3f7811df8aa2a427511214cbac33b4bff9a8a3c0	refs/heads/main
+[PASS] C08 本地分支清单
+       仅 1 条：main
+[PASS] C09 backup HEAD 指向
+       HEAD -> refs/heads/main
+[PASS] C10 backup refs 清单
+       共 40 条：refs/heads/main | refs/heads/pre-squash/39.44.10 | refs/heads/pre-squash/39.44.11 | refs/heads/pre-squash/39.44.12 | refs/heads/pre-squash/39.44.13 | refs/heads/pre-squash/39.44.14 | refs/heads/pre-squash/39.44.14-2 | refs/heads/pre-squash/39.44.14-3 | refs/heads/pre-squash/39.44.14-4 | refs/heads/pre-squash/39.44.15 | refs/heads/pre-squash/39.44.15b | refs/heads/pre-squash/39.44.16 | refs/heads/pre-squash/39.44.16b | refs/heads/pre-squash/39.44.17 | refs/heads/pre-squash/39.44.17b | refs/heads/
+[PASS] C11 工作区清洁
+       status --porcelain 计数 = 0
+[PASS] C12 0 字节 lock 文件
+       计数 = 0
+[WARN] C13 backup fsck
+       dangling commit 2 条（需人工对上已合并 PR，不看数量）：9004f26453aef996b2c573cfd13ca93ad68c3cca | a48dff411ced798ed400016741e48b93793ae1e5
+[PASS] C14 backup 可克隆性
+       克隆副本 HEAD=3f7811df8aa2a427511214cbac33b4bff9a8a3c0，refs 40 条
+[PASS] C15 门禁脚本存在性
+       架构自检.py / 发行边界校验.py 均在位，需在仓库根分别运行
+[PASS] C16 PATH git 一致性
+       PATH 首个 git 与核验所用为同一可执行文件（D:\DevEnv\Git-2.47.1\cmd\git.EXE）
+[PASS] C17 入库临时残留
+       3343 个跟踪文件中无临时残留
+------------------------------------------------------------
+PASS=16 WARN=1 FAIL=0 合计=17  => 通过

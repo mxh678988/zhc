@@ -1,0 +1,101 @@
+#!/bin/sh
+# ZHC 检出后在场快照（正本入库于 githooks/，由 core.hooksPath 生效）
+# 由来：受控文件已在工作区五次无声成批消失（39.32 / 39.40.4 / 39.42.4 / 39.44.33 / 39.44.34）。
+#       第 5 次窗口已收窄到 `git switch main` 一步，但 E1 受控实验（main <-> feat 来回切两次）
+#       复现不出来 —— 事后反推只能到「大概是切换」，钉不到秒级，也钉不到子命令。
+#       本钩子在每次检出之后立刻落一条在场快照，把时间点钉到秒级；
+#       下次消失时 `工作区在场快照.py diff` 两条相邻快照，即可判断是哪个 git 子命令干的。
+# 性质：只读盘点，fail-open。python 不可用、工具缺失、快照写失败，一律 exit 0，
+#       绝不阻断检出 —— 快照是取证手段，不是门禁。
+# 绕过：ZHC_SKIP_SNAPSHOT=1（仅在批量脚本化检出时使用，代价是丢掉该次取证点）
+# 参数：$1 = 前 HEAD、$2 = 新 HEAD、$3 = 1 分支切换 / 0 文件检出
+
+[ "$ZHC_SKIP_SNAPSHOT" = "1" ] && exit 0
+
+# 钩子期间 git 主进程正在收尾索引：本钩子及其子命令一律不得刷新索引、不得抢 index.lock，
+# 否则会留下 0 字节残留锁，让下一次 add / commit / switch 无声失败。
+export GIT_OPTIONAL_LOCKS=0
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" 2>/dev/null || exit 0
+
+pick_py() {
+    if [ -n "$ZHC_PY" ] && [ -x "$ZHC_PY" ]; then printf '%s' "$ZHC_PY"; return 0; fi
+    for c in python py python3; do
+        if command -v "$c" >/dev/null 2>&1; then command -v "$c"; return 0; fi
+    done
+    if [ -x /d/DevEnv/Python311/python.exe ]; then printf '%s' '/d/DevEnv/Python311/python.exe'; return 0; fi
+    return 1
+}
+
+py=$(pick_py) || exit 0
+
+# 自愈（39.44.39）：缺失一旦被采样到就直接补回工作区，不再等人工。
+# 先留证后自愈 —— record 已把缺失清单落进 jsonl，自愈后再补一条 heal 记录，事后可追溯。
+# 关闭方式：ZHC_AUTOHEAL=0
+# 注意：git restore 要写 .git/index，必须临时 unset GIT_OPTIONAL_LOCKS，
+#       否则就被本钩子自己设的 0 挡住，自愈会静默失败。
+# 铁律：只许按「索引有、工作区无」的清单逐件补回，禁止 `git restore --worktree -- .`、
+#       禁止 checkout -f / reset --hard / 重建索引 —— 前者会把未提交的修改一并冲掉
+#       （39.44.39 实测：一次整目录 restore 把刚改好的钩子还原成旧版）。
+heal_once() {
+    [ "$ZHC_AUTOHEAL" = "0" ] && {
+        printf '[工作区在场快照] ZHC_AUTOHEAL=0，跳过自愈，请人工执行：git restore --worktree -- .\n' >&2
+        return 0
+    }
+    missn=$(git ls-files -d 2>/dev/null | wc -l | tr -d ' ')
+    [ "${missn:-0}" = "0" ] && {
+        printf '[工作区在场快照] 无「索引有、工作区无」的条目，跳过自愈\n' >&2
+        return 0
+    }
+    printf '[工作区在场快照] 启用自愈：按缺失清单逐件补回（%s 件）\n' "$missn" >&2
+    if ( unset GIT_OPTIONAL_LOCKS; git ls-files -d -z | xargs -0 -r git restore --worktree -- ) 1>&2 ; then
+        outh=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+            --note "hook:$1:heal" 2>&1) || true
+        printf '%s\n' "$outh" >&2
+    else
+        printf '[工作区在场快照] 自愈失败：git restore 返回非 0，请人工执行：git restore --worktree -- .\n' >&2
+    fi
+    return 0
+}
+
+out=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+    --note "hook:post-checkout prev=${1:-} new=${2:-} switch=${3:-}" 2>&1) || true
+case "$out" in
+*"缺失 0 件"*) : ;;
+# 只有「缺失」计数明确非 0 才自愈；快照工具缺席 / python 不可用时输出里没有「缺失」字样，
+# 落到最后一个分支保持沉默 —— 否则在没装全工具的检出里每次都会白跑一次 restore。
+*"缺失 "*)
+    printf '%s\n' "$out" >&2
+    heal_once "post-checkout"
+    ;;
+*) : ;;
+esac
+
+# 延后二次采样（39.44.34 的教训）：那次快照在钩子返回时点记的是「缺失 0 件」，
+# 而文件是在钩子返回之后才没的 —— 删除已执行、随后写回被拒，0 秒的采样点正好落在
+# 故障窗口之前。故分支切换（switch=1）时默认再等 ZHC_SNAPSHOT_DELAY 秒（默认 3）采一次，
+# 备注带 :late，两条快照一前一后夹住整个窗口。纯文件检出（switch=0）不延后，免得拖慢日常。
+if [ "${3:-}" = "1" ]; then
+    # 变量名必须 ASCII：sh 的标识符只认 [A-Za-z0-9_]，用中文名会赋值失败，
+    # 再经 2>/dev/null 一吞就成了「延后采样静默不跑」—— 正是要防的那种静默失效。
+    delay=${ZHC_SNAPSHOT_DELAY:-3}
+    case "$delay" in
+    ''|*[!0-9]*) delay=3 ;;
+    esac
+    if [ "$delay" -gt 0 ]; then
+        sleep "$delay"
+        out2=$("$py" -X utf8 "方案/工具/工作区在场快照.py" record \
+            --note "hook:post-checkout:late prev=${1:-} new=${2:-} switch=${3:-} delay=${delay}" 2>&1) || true
+        case "$out2" in
+        *"缺失 0 件"*) : ;;
+        *"缺失 "*)
+            printf '%s\n' "$out2" >&2
+            heal_once "post-checkout:late"
+            ;;
+        *) : ;;
+        esac
+    fi
+fi
+
+exit 0

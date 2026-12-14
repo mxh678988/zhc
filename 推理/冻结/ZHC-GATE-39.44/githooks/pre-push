@@ -1,0 +1,226 @@
+#!/bin/sh
+# ZHC 推送前门禁（正本入库于 githooks/，由 core.hooksPath 生效）
+# 第二道防线：提交已过 pre-commit，但推送前仍需复验，防止
+#   (1) 用 --no-verify 提交进来的坏状态被推上远端；
+#   (2) 单体大文件（>50MB）进入历史触发 GitHub 硬限制 / 仓库膨胀。
+#     GitHub 单文件硬限 100MB，此处提前在 50MB 拦截留余量；
+#   (3) 敏感数据被 --no-verify 提交后推上远端。CI 是事后审计，且
+#     enforce_admins=false 时可豁免，故把三层规则前移到推送前硬拦截。
+# 历史：原先只存在于 .git/hooks/ 下，不入库 → 新克隆/换机后门禁静默消失。
+#       现改由本目录入库管理，安装见 githooks/install.ps1。
+# 绕过：git push --no-verify（仅限确认门禁已人工跑过且大文件已确认必要时使用）
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
+cd "$root" || exit 1
+
+# ── 共用件定位（39.44.37 自足化）───────────────────────────────
+# 优先取本钩子所在目录：钩子被装进 .git/zhc-hooks 镜像后，即使工作区正本
+#   githooks/ 被检出缺陷删除，版本闸门与完整性门禁仍能运行（此前只能报
+#   「缺件」rc=1 —— 挡住了却没给出「不合规」这个真实原因）。
+# 回退 $root/githooks：正本直跑态（旧 hooksPath=githooks）与镜像缺共用件时兜底。
+# 两态由 C31 把关，C30 管镜像九件与正本逐件同源。
+hook_dir=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+if [ -z "$hook_dir" ] || [ ! -f "$hook_dir/check-git-version.sh" ]; then hook_dir="$root/githooks"; fi
+
+# --- 防线 2-0：git 版本闸门（2026-12-09 加固）---
+# git 2.56.0 对 refs/remotes/* 与多级 loose ref 静默失写：update-ref 返回 0
+# 但 ref 不落盘，fetch 仍报 [new branch]，只有 rev-parse --verify 能发现，
+# 且会留下全 0 值 broken ref 使 show-ref 直接 fatal。推送链路涉及 ref 读写，
+# 跑在缺陷版本上的结果不可信，故在此硬拦截。
+. "$hook_dir/check-git-version.sh"
+
+# --- 防线 2-0b：工作区受控文件完整性（2026-12-09 加固）---
+# 受控文件已三次在工作区无声消失（39.32 / 39.40.4 / 39.42.4），
+# 前两次恰好影响别的检查才暴露，第三次完全无感。推上去会让远端与
+# 本地认知不一致，且缺文件时门禁本身可能已静默失效。
+. "$hook_dir/check-worktree-integrity.sh"
+
+MAX_BYTES=52428800
+ZERO=0000000000000000000000000000000000000000
+status=0
+
+# --- 推送清单只读一次（2026-12-12 重构）---
+# stdin 是流：原先只有 2-2 一个循环读它。新增防线若各自 `while read`，先读的那个把流吃掉，
+# 后跑的防线读到空串 → 分支一个都不进循环 → 静默放行（且日志全绿）。故一次性落到 PUSH_LIST，
+# 各防线用 here-doc 重定向从它迭代：here-doc 不是管道，子循环内的 status=1 能传回父 shell
+# （若改成 `echo "$PUSH_LIST" | while ...`，status 会丢在子 shell 里，门禁变成只打印不阻断）。
+PUSH_LIST=$(cat)
+
+# --- 防线 2-0c：删除留档分支的终态预演清单（2026-12-12 加固）---
+# C18 判的是裸库 `pre-squash/` 的**现状**，而 pre-push 这一刻裸库尚未变更。一旦裸库里多出一个
+# 未在 说明.md 登记的分支（误推 / 绕过门禁直推），C18 即判 FAIL——于是**连“删掉它”的那次推送
+# 也会被同一条判据拦下**：门禁把自己锁死，只剩 `--no-verify` 一条路，等于逼人长期开洞。
+# 故把本次要删的 refs/heads/pre-squash/* 交给 2-1，C18 按终态（该分支已不存在）判。
+# 只对「删除」生效，不提供任何「忽略某分支」能力，避免演化成绕过开关。
+DROP=""
+while read -r d1 d2 d3 d4; do
+    [ "$d2" = "$ZERO" ] || continue
+    case "$d3" in
+        refs/heads/pre-squash/*) DROP="$DROP$d3," ;;
+    esac
+done <<EOF
+$PUSH_LIST
+EOF
+export ZHC_PREPUSH_DROP="$DROP"
+
+# --- 防线 2-1：架构自检复验 ---
+out=$(python -X utf8 "$root/方案/工具/架构自检.py" 2>&1)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    echo "----------------------------------------------------------"
+    echo "$out" | tail -n 20
+    echo "----------------------------------------------------------"
+    echo "[pre-push] 架构自检未通过（EXIT=$rc），本次推送被拒绝。"
+    status=1
+else
+    echo "[pre-push] 架构自检通过。"
+fi
+
+# --- 防线 2-4：留档分支 tip 版本标签闸门（2026-12-12 加固）---
+# pre-squash/* 是 squash 合并后特性分支被删除的唯一历史存证，tip 提交消息里的版本号是日后
+# 反查「那一版到底改了哪几行」的入口。既有三处 tip 是合并当天追加的修正提交而不带版本号
+# （39.44.19 / 39.44.23 / 39.44.27），C18 只能事后判 WARN，且其判据明定不得为此改写留档库
+# ——即存量无解。本道防线把同一件事前移到推送当场：新推的留档分支若 tip subject 不含对应
+# 版本号一律拒绝，增量在源头堵死，C18 的 WARN 不再增长。
+# 判据取 remote_ref 而非 local_ref：按 `<sha>:refs/heads/pre-squash/<ver>` 推送时 local_ref
+# 不是 refs/heads/*（实测会把留档分支整条跳过），只有目标 ref 名恒定可用。
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$ZERO" ] && continue
+    case "$remote_ref" in
+        refs/heads/pre-squash/*) ver=${remote_ref#refs/heads/pre-squash/} ;;
+        *) continue ;;
+    esac
+    [ -z "$ver" ] && continue
+    subj=$(git --no-pager log -1 --format=%s "$local_sha" 2>/dev/null)
+    case "$subj" in
+        *"$ver"*) ;;
+        *)
+            echo "----------------------------------------------------------"
+            echo "[pre-push] 留档分支 tip 提交消息不含版本标签，推送被拒绝（$remote_ref）："
+            echo "  版本标签：$ver"
+            echo "  实际 subject：$subj"
+            echo "[pre-push] 留档分支是删除特性分支后的唯一存证，tip 必须自带版本号；"
+            echo "           请在 subject 内补上版本号（--amend 或追加修正提交）后重推。"
+            echo "----------------------------------------------------------"
+            status=1
+            ;;
+    esac
+done <<EOF
+$PUSH_LIST
+EOF
+
+# --- 防线 2-5：删除带斜杠 ref 前的 loose 命名空间闸门（2026-12-14 加固）---
+# 实证（39.44.43 源码级 + 隔离空仓四组）：本机 git 2.47.1.windows.1 删除单条 ref 时会
+#   **递归清掉该 ref 的整个父目录**，且不看同目录条目是否为 ref（同目录另放 keepme.txt、
+#   zzz 后删 feat/a，三者全消失）。上游 refs/files-backend.c 的语义只有空目录才清
+#   （rmdir / ENOTEMPTY，不递归），属该构建的行为偏离；删除单位是单条 ref，副作用范围是该
+#   ref 的整个父目录，同一父目录下的兄弟 ref 共命运。
+# 风险面：删 refs/remotes/backup/pre-squash/<任一条> 可一次抹掉该命名空间全部 39 条留档
+#   定位符（丢的是引用不是对象，裸库仍在、可整体恢复，但恢复前无法按名字定位单条）。
+# 判据：本次推送只要含「带斜杠 ref 的删除」，且 .git/refs 下仍有 loose ref 文件，一律拒绝，
+#   要求先 git pack-refs --all——使各命名空间无 loose、父目录根本不存在，删除时无目录可清。
+# 位置纪律（39.44.43 九节定格）：pack 的正确位置是 push backup 之后、删远端分支之前，一次
+#   同时固化 origin 与 backup；值一旦变化（fetch/push 写回 loose）防护即失效，须重跑。
+# 不提供忽略开关：本仓库门禁一贯不给「跳过某项」的能力，避免演化成长期开洞。
+scan_loose() {
+    for e in "$1"/*; do
+        [ -e "$e" ] || continue
+        if [ -d "$e" ]; then scan_loose "$e"; else echo "$e"; fi
+    done
+}
+
+del_slash=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$remote_ref" ] && continue
+    [ "$local_sha" = "$ZERO" ] || continue
+    slashes=$(printf '%s' "$remote_ref" | tr -cd '/' | wc -c | tr -d ' \t')
+    [ "$slashes" -ge 3 ] && del_slash="$del_slash$remote_ref,"
+done <<EOF
+$PUSH_LIST
+EOF
+
+if [ -n "$del_slash" ]; then
+    gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null)
+    loose=""
+    if [ -n "$gitdir" ] && [ -d "$gitdir/refs" ]; then
+        loose=$(scan_loose "$gitdir/refs" 2>/dev/null | head -n 10)
+    fi
+    if [ -n "$loose" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 本次要删除带斜杠的 ref，但 .git/refs 下仍有 loose ref，推送被拒绝："
+        echo "  待删：$del_slash"
+        echo "  残留 loose（最多列 10 条）："
+        echo "$loose" | sed 's|^|    |'
+        echo "[pre-push] 本机 git 删单条 ref 会递归清掉其整个父目录（39.44.43 实证），"
+        echo "           同一命名空间下的兄弟 ref 会一并消失，删的是引用、只能靠名字重取。"
+        echo "[pre-push] 请先执行：git pack-refs --all"
+        echo "           （位置：push backup 之后、删远端分支之前，一次同时固化 origin 与 backup）"
+        echo "           确认 .git/refs 下已无 loose 文件后重推。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+fi
+
+# --- 防线 2-2：待推送对象体积闸门 ---
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$ZERO" ] && continue
+    case "$local_ref" in
+        refs/heads/*) ;;
+        *) continue ;;
+    esac
+
+    if [ "$remote_sha" = "$ZERO" ] || [ -z "$remote_sha" ]; then
+        range="$local_sha"
+    else
+        range="$remote_sha..$local_sha"
+    fi
+
+    big=$(git rev-list --objects "$range" 2>/dev/null \
+        | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' 2>/dev/null \
+        | awk -v max="$MAX_BYTES" '$1=="blob" && $3+0 > max {printf "  %.1f MB  %s\n", $3/1048576, $4}')
+
+    if [ -n "$big" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 以下文件超过 50MB，推送被拒绝（$local_ref）："
+        echo "$big"
+        echo "[pre-push] 请移出版本库或改用归档方案；确需推送请用 git push --no-verify。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+
+    # --- 防线 2-3：待推送内容敏感数据扫描（与 pre-commit / CI 三层同源） ---
+    revs=$(git --no-pager rev-list "$range" 2>/dev/null)
+    [ -z "$revs" ] && continue
+
+    sens_path=$(git -c core.quotepath=false --no-pager log --name-only --pretty=format: $revs 2>/dev/null \
+        | grep -E '(^|/)([^/]*授权\.json[^/]*|[^/]*私钥[^/]*|[^/]*分发台账[^/]*)$|\.(key|pem|pfx|p12|jks|keystore)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$' \
+        | sort -u || true)
+    sens_key=$(git --no-pager grep -I -l -E \
+        -e '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}' \
+        -- $revs 2>/dev/null | head -10 || true)
+    sens_shape=$(git --no-pager grep -I -l -E \
+        -e '"口径"[[:space:]]*:[[:space:]]*"ZHC-LIC-|"载荷"[[:space:]]*:[[:space:]]*' \
+        -- '*.json' '*.jsonl' $revs 2>/dev/null | head -10 || true)
+
+    if [ -n "$sens_path" ] || [ -n "$sens_key" ] || [ -n "$sens_shape" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 待推送提交命中敏感数据规则，推送被拒绝（$local_ref）："
+        [ -n "$sens_path" ] && echo "  敏感路径：" && echo "$sens_path"
+        [ -n "$sens_key" ] && echo "  密钥特征：" && echo "$sens_key"
+        [ -n "$sens_shape" ] && echo "  授权/台账结构特征（疑似改名规避）：" && echo "$sens_shape"
+        echo "[pre-push] 请先修正再推；确认无误可用 git push --no-verify（需人工留痕）。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+done <<EOF
+$PUSH_LIST
+EOF
+
+if [ "$status" -ne 0 ]; then
+    echo "[pre-push] 推送前门禁未通过，已终止。"
+    exit 1
+fi
+
+echo "[pre-push] 门禁全部通过，放行推送。"
+exit 0
