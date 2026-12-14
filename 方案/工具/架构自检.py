@@ -2003,11 +2003,24 @@ def c18():
             # 「`PR #91`」写进来，若原样参与匹配，新节就会被当成「本节合并记录」而要求它有留档分支，
             # 于是为凑绿只能去改说明.md 措辞——那正是本项要防的方向。故先剥离围栏块与行内代码，
             # 只把正文里裸写的 PR 引用当作本节合并记录。
-            净 = re.sub(r"```.*?```", " ", 块, flags=re.S)
-            净 = re.sub(r"`[^`\n]*`", " ", 净)
-            if re.search(r"39\.44\.\d+", 题) and (
-                    re.search(r"PR\s*#\d+", 净) or re.search(r"\(#\d+\)", 净)):
-                需留档.update(基准(t) for t in re.findall(r"39\.44\.\d+[a-z]?(?:-\d+)?", 题))
+            if re.search(r"39\.44\.\d+", 题):
+                # 节边界精化（2026-12-14 实测到的第二次误判）：本文件顶层登记节用的是「九、」「十、」
+                # 「十一、」中文序号，不是 markdown 标题，于是最后一个 `#### 39.44.43` 的文本范围一路延伸到
+                # 文件末尾，后续登记节里裸写的 PR 号就被算成 39.44.43 的合并记录，报「带 PR 引用但裸库无
+                # 留档分支」——与上一次同样会把人为逼去改措辞，故必须按真实边界判。
+                # 做法：位置掩码（等长替换，位置与原文一一对应）+ 归属判定——PR 号只归属「其前方最近的
+                # 版本标签」，且二者之间若夹着新的中文序号节，则说明该 PR 属于后面那个登记节，不归属本版本。
+                掩 = re.sub(r"```.*?```", lambda m: " " * len(m.group(0)), 块, flags=re.S)
+                掩 = re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), 掩)
+                版位 = [m.start() for m in re.finditer(r"39\.44\.\d+[a-z]?(?:-\d+)?", 掩)]
+                节位 = [m.start() for m in re.finditer(r"^[一二三四五六七八九十]+、", 掩, re.M)]
+                for m in re.finditer(r"PR\s*#\d+|\(#\d+\)", 掩):
+                    前位 = [p for p in 版位 if p < m.start()]
+                    if not 前位:
+                        continue
+                    if any(max(前位) < b < m.start() for b in 节位):
+                        continue
+                    需留档.update(基准(t) for t in re.findall(r"39\.44\.\d+[a-z]?(?:-\d+)?", 题))
         需留档.discard("")
     分支基准 = {基准(n) for n in 分支 if 基准(n)}
     缺登记 = [n for n in 分支 if 基准(n) and 基准(n) not in 标题基准]
