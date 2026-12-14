@@ -109,6 +109,58 @@ done <<EOF
 $PUSH_LIST
 EOF
 
+# --- 防线 2-5：删除带斜杠 ref 前的 loose 命名空间闸门（2026-12-14 加固）---
+# 实证（39.44.43 源码级 + 隔离空仓四组）：本机 git 2.47.1.windows.1 删除单条 ref 时会
+#   **递归清掉该 ref 的整个父目录**，且不看同目录条目是否为 ref（同目录另放 keepme.txt、
+#   zzz 后删 feat/a，三者全消失）。上游 refs/files-backend.c 的语义只有空目录才清
+#   （rmdir / ENOTEMPTY，不递归），属该构建的行为偏离；删除单位是单条 ref，副作用范围是该
+#   ref 的整个父目录，同一父目录下的兄弟 ref 共命运。
+# 风险面：删 refs/remotes/backup/pre-squash/<任一条> 可一次抹掉该命名空间全部 39 条留档
+#   定位符（丢的是引用不是对象，裸库仍在、可整体恢复，但恢复前无法按名字定位单条）。
+# 判据：本次推送只要含「带斜杠 ref 的删除」，且 .git/refs 下仍有 loose ref 文件，一律拒绝，
+#   要求先 git pack-refs --all——使各命名空间无 loose、父目录根本不存在，删除时无目录可清。
+# 位置纪律（39.44.43 九节定格）：pack 的正确位置是 push backup 之后、删远端分支之前，一次
+#   同时固化 origin 与 backup；值一旦变化（fetch/push 写回 loose）防护即失效，须重跑。
+# 不提供忽略开关：本仓库门禁一贯不给「跳过某项」的能力，避免演化成长期开洞。
+scan_loose() {
+    for e in "$1"/*; do
+        [ -e "$e" ] || continue
+        if [ -d "$e" ]; then scan_loose "$e"; else echo "$e"; fi
+    done
+}
+
+del_slash=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$remote_ref" ] && continue
+    [ "$local_sha" = "$ZERO" ] || continue
+    slashes=$(printf '%s' "$remote_ref" | tr -cd '/' | wc -c | tr -d ' \t')
+    [ "$slashes" -ge 3 ] && del_slash="$del_slash$remote_ref,"
+done <<EOF
+$PUSH_LIST
+EOF
+
+if [ -n "$del_slash" ]; then
+    gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null)
+    loose=""
+    if [ -n "$gitdir" ] && [ -d "$gitdir/refs" ]; then
+        loose=$(scan_loose "$gitdir/refs" 2>/dev/null | head -n 10)
+    fi
+    if [ -n "$loose" ]; then
+        echo "----------------------------------------------------------"
+        echo "[pre-push] 本次要删除带斜杠的 ref，但 .git/refs 下仍有 loose ref，推送被拒绝："
+        echo "  待删：$del_slash"
+        echo "  残留 loose（最多列 10 条）："
+        echo "$loose" | sed 's|^|    |'
+        echo "[pre-push] 本机 git 删单条 ref 会递归清掉其整个父目录（39.44.43 实证），"
+        echo "           同一命名空间下的兄弟 ref 会一并消失，删的是引用、只能靠名字重取。"
+        echo "[pre-push] 请先执行：git pack-refs --all"
+        echo "           （位置：push backup 之后、删远端分支之前，一次同时固化 origin 与 backup）"
+        echo "           确认 .git/refs 下已无 loose 文件后重推。"
+        echo "----------------------------------------------------------"
+        status=1
+    fi
+fi
+
 # --- 防线 2-2：待推送对象体积闸门 ---
 while read -r local_ref local_sha remote_ref remote_sha; do
     [ -z "$local_sha" ] && continue
