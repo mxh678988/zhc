@@ -3588,8 +3588,72 @@ def c34():
       "（注释里的同形文本不触发）；删除探针 → 复原 PASS")
 
 
+def c35():
+    """纪律停在「人记得做」等于没做：39.44.43 之前两轮收尾都靠人肉先 pack-refs 再删远端分支，
+    没有一处强制；同一台机器换个会话、换个人手，照旧直删——而本机删一条带斜杠 ref 就递归清父目录，
+    一次可带走 refs/remotes/backup/pre-squash 下全部 39 条留档定位符。
+    本项把该纪律从文档钉进 pre-push，并核「写的与拦的是同一套」。
+    判据（三处实物现读）：
+      a) githooks/pre-push 须含防线 2-5 段：删除项判定（$ZERO）、带斜杠层级判定（tr -cd '/'）、
+         loose 递归实读（scan_loose，纯 sh——本机 `find` 解析到 Windows find.exe，语义不符且会静默放行）、
+         `git pack-refs --all` 手径提示、status=1 硬阻断，且该段须位于统一收口
+         `if [ "$status" -ne 0 ]` 之前（写在收口之后＝写了不参与阻断）；
+      b) 分发/说明.md 须登记 C35 与「防线 2-5」（不锚节号：中文序节在 39.44 版本块已排至十二，
+         新增节号会与首块「一…三十九」重号而触发 C19 歧义；且「十三、」早在 1.0.3 变更记录里就有，
+         拿它当锚点会永久假命中）；
+      c) 方案/收口速查_1.0.md 6.8 须登记第七次条与「防线 2-5」。
+    """
+    条款 = ("删除带斜杠 ref 前的 pack 门禁须真实在场：pre-push 含防线 2-5（删除项判定、斜杠层级判定、"
+            "loose 递归实读、pack-refs --all 手径、status=1 阻断，且位于统一收口之前），"
+            "说明.md 登记 C35 与防线 2-5，收口速查 6.8 登记第七次条")
+    钩子 = os.path.join(ZHC, "githooks", "pre-push")
+    说明 = os.path.join(ZHC, "分发", "说明.md")
+    速查 = os.path.join(ZHC, "方案", "收口速查_1.0.md")
+    问题, 事实 = [], []
+    钩文, 说文, 速文 = "", "", ""
+    if not os.path.isfile(钩子):
+        问题.append("门禁钩子缺席：`githooks/pre-push` 不在场，防线 2-5 无处落地")
+    else:
+        钩文 = io.open(钩子, encoding="utf-8", errors="replace").read()
+        for 标, 名 in (("防线 2-5", "防线编号段"),
+                   ('[ "$local_sha" = "$ZERO" ]', "删除项判定"),
+                   ("tr -cd '/'", "带斜杠层级判定"),
+                   ("scan_loose", "loose 递归实读（纯 sh，不依赖 find）"),
+                   ("git pack-refs --all", "防护手径提示"),
+                   ("status=1", "硬阻断")):
+            if 标 not in 钩文:
+                问题.append("pre-push 缺「" + 名 + "」（未找到 `" + 标 + "`）")
+        收口 = 'if [ "$status" -ne 0 ]'
+        if "防线 2-5" in 钩文 and 收口 in 钩文 and 钩文.index("防线 2-5") > 钩文.index(收口):
+            问题.append("防线 2-5 段落在统一收口 `if [ \"$status\" -ne 0 ]` 之后——写了也不参与阻断")
+    if not os.path.isfile(说明):
+        问题.append("说明缺席：`分发/说明.md` 不在场，C35 登记无处落")
+    else:
+        说文 = io.open(说明, encoding="utf-8", errors="replace").read()
+        for 标, 名 in (("C35", "C35 落位登记"), ("防线 2-5", "门禁落点")):
+            if 标 not in 说文:
+                问题.append("说明.md 缺「" + 名 + "」（未找到 `" + 标 + "`）")
+    if not os.path.isfile(速查):
+        问题.append("速查缺席：`方案/收口速查_1.0.md` 不在场，第七次条无处登记")
+    else:
+        速文 = io.open(速查, encoding="utf-8").read()
+        for 标, 名 in (("第七次条", "第七次条登记"), ("防线 2-5", "门禁落点")):
+            if 标 not in 速文:
+                问题.append("收口速查 6.8 缺「" + 名 + "」（未找到 `" + 标 + "`）")
+    事实.append("pre-push %d 字节 / 说明 %d 字节 / 速查 %d 字节"
+               % (len(钩文.encode("utf-8")), len(说文.encode("utf-8")), len(速文.encode("utf-8"))))
+    if 问题:
+        记("C35", 条款, "FAIL", "；".join(事实), "问题：" + "；".join(问题))
+        return
+    记("C35", 条款, "PASS", "；".join(事实) + " 防线 2-5 六件齐备且在收口之前、说明 C35 登记与速查第七次条同源",
+      "与 C34 同属「文档纪律 ≡ 执行态」一族，差别在落点：C34 核「提示不许推荐已知失效的手径」，"
+      "本项核「防护要求必须由钩子硬拦，而不是靠人记得」。"
+      "反向实测：把 pre-push 里 `scan_loose` 段删掉 → FAIL 并点出「loose 递归实读」缺失；"
+      "把防线 2-5 整段移到统一收口之后 → FAIL 并点出「写了也不参与阻断」；复原 → PASS")
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34(); c35()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
