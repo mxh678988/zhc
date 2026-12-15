@@ -176,6 +176,41 @@ fi
 remote_name=$1
 case "$remote_name" in
     backup|*zhc-mirror.git*)
+        # 防线 2-6 前置：远端真值核验（2026-12-15 补强，堵「本地跟踪引用手改」旁路）
+        # 本段判据依赖 refs/remotes/origin/main，而它是本地可写文件：收口四步的
+        #   `git update-ref refs/remotes/origin/main <sha>`、幽灵引用清理、fetch 中断残留
+        #   都会直接改写它。一旦被改成假真值（例如把被 squash 掉的特性提交写成 origin/main），
+        #   2-6 就在错误前提上判定并放行偏离强推，备份侧 main 静默偏离、推送成功、门禁全绿。
+        # 故本闸门先以 git ls-remote 取 origin 侧真值，与本地跟踪引用逐字比对：
+        #   ① 取不到真值 → fail-closed 拒绝（无从判定即不放行）；
+        #   ② 与本地跟踪引用不一致 → 拒绝，要求先 fetch 对齐（不得在假真值上判定）。
+        # 仅当待推列表含 refs/heads/main 时才联网，推 pre-squash/* 或删 ref 不触发。
+        gate=1
+        if printf '%s\n' "$PUSH_LIST" | awk '{print $3}' | grep -qx 'refs/heads/main'; then
+            truth_sha=$(git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
+            tracked_sha=$(git rev-parse --verify --quiet refs/remotes/origin/main 2>/dev/null)
+            if [ -z "$truth_sha" ]; then
+                echo "----------------------------------------------------------"
+                echo "[pre-push] 备份镜像 main 闸门无法取证：git ls-remote origin refs/heads/main 无输出，推送被拒绝。"
+                echo "  本地跟踪引用 refs/remotes/origin/main：${tracked_sha:-<不存在>}"
+                echo "[pre-push] 本道闸门以 origin 远端真值为判据，取不到真值即无从判定，按 fail-closed 处理。"
+                echo "           请检查 origin 可达性后重推。"
+                echo "----------------------------------------------------------"
+                status=1
+                gate=0
+            elif [ "$tracked_sha" != "$truth_sha" ]; then
+                echo "----------------------------------------------------------"
+                echo "[pre-push] 备份镜像 main 闸门取证不一致，推送被拒绝："
+                echo "  origin 真值（ls-remote）：$truth_sha"
+                echo "  本地跟踪引用：${tracked_sha:-<不存在>}"
+                echo "[pre-push] 本地 refs/remotes/origin/main 与 origin 真值不符（手改或过期），"
+                echo "           在假真值上判定会放行偏离强推。请先 git fetch origin main 对齐后重推。"
+                echo "----------------------------------------------------------"
+                status=1
+                gate=0
+            fi
+        fi
+        if [ "$gate" = "1" ]; then
         while read -r local_ref local_sha remote_ref remote_sha; do
             [ "$remote_ref" = "refs/heads/main" ] || continue
             [ -z "$local_sha" ] && continue
@@ -207,6 +242,7 @@ case "$remote_name" in
         done <<EOF
 $PUSH_LIST
 EOF
+        fi
         ;;
 esac
 
