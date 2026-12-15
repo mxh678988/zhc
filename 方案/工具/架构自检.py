@@ -1574,8 +1574,8 @@ def c16():
     """
     条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `.git/zhc-hooks`（旧安装态 `githooks` 亦认）、`githooks/` 下九件齐备、`post-checkout` / `post-merge` 两件在场快照钩子真调 `方案/工具/工作区在场快照.py record` 且 fail-open（见 C29）、"
             "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
-            "逐段在位、`pre-push` 六道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
-            "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
+            "逐段在位、`pre-push` 七道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
+            "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签 / 2-6 备份镜像 main 指针）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
             "放行标记串齐备、`check-worktree-integrity.sh` 的缺失判据（` D` 形态·status 读取·读取失败阻断·恢复提示·豁免开关）与 C27 同口径；说明.md 按节同源登记")
     钩 = os.path.join(ZHC, "githooks")
     必件 = ("pre-commit", "pre-push", "commit-msg", "check-git-version.sh",
@@ -1675,7 +1675,7 @@ def c16():
         问题.append("commit-msg 的 exit 1 少于 2 处：fail-closed 分支（python 缺失 / 判据不通过）缺一，"
                     "疑似有分支只打印不阻断")
 
-    # ④ pre-push 六道防线 + 放行标记
+    # ④ pre-push 七道防线 + 放行标记
     道检查 = (
         ("防线 2-0 版本闸门", r'\.\s*"\$(?:hook_dir|root/githooks)/check-git-version\.sh"'),
         ("防线 2-0b 工作区完整性", r'\.\s*"\$(?:hook_dir|root/githooks)/check-worktree-integrity\.sh"'),
@@ -1688,6 +1688,9 @@ def c16():
         ("防线 2-4 版本标签剥取", r"\$\{remote_ref#refs/heads/pre-squash/\}"),
         ("防线 2-4 tip 标签比对与拒绝", r'\*"\$ver"\*\)\s*;;[\s\S]{0,900}?status=1'),
         ("防线 2-0c 删除预演清单", r'export\s+ZHC_PREPUSH_DROP='),
+        ("防线 2-6 备份镜像指针识别", r'backup\|\*zhc-mirror\.git\*\)'),
+        ("防线 2-6 快进可达判定", r'merge-base\s+--is-ancestor\s+"\$origin_sha"\s+"\$local_sha"'),
+        ("防线 2-6 偏离拒绝与取证失败拒绝", r'备份镜像 main 闸门无法取证[\s\S]{0,600}?status=1[\s\S]{0,1500}?备份镜像 main 指针偏离[\s\S]{0,600}?status=1'),
         ("推送清单单次读取", r"PUSH_LIST=\$\(cat\)"),
         ("自检通过标记", r"\[pre-push\]\s*架构自检通过。"),
         ("推送放行标记", r"\[pre-push\]\s*门禁全部通过，放行推送。"),
@@ -1705,10 +1708,12 @@ def c16():
         # 锚在本段首行注释，不能锚 `refs/heads/pre-squash/`：2-0c 的删除预演清单里也出现同一
         # ref 前缀（位置在自检之前），按它算位置会把顺序误判成倒置
         "留档标签": 推送前.find("防线 2-4"),
+        # 2-6 锚在段首注释：段内 case 分支里也出现 `refs/heads/main`，按它算位置会误判
+        "备份镜像": 推送前.find("防线 2-6"),
         "体积闸门": 推送前.find("git rev-list --objects"),
         "敏感扫描": 推送前.find("sens_path="),
     }
-    序 = [位序[k] for k in ("版本闸门", "完整性", "自检", "留档标签", "体积闸门", "敏感扫描")]
+    序 = [位序[k] for k in ("版本闸门", "完整性", "自检", "留档标签", "备份镜像", "体积闸门", "敏感扫描")]
     if any(v < 0 for v in 序):
         问题.append("pre-push 防线位置解析失败，无法核对顺序")
     elif 序 != sorted(序):
