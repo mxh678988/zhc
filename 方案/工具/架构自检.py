@@ -1691,6 +1691,12 @@ def c16():
         ("防线 2-6 备份镜像指针识别", r'backup\|\*zhc-mirror\.git\*\)'),
         ("防线 2-6 快进可达判定", r'merge-base\s+--is-ancestor\s+"\$origin_sha"\s+"\$local_sha"'),
         ("防线 2-6 偏离拒绝与取证失败拒绝", r'备份镜像 main 闸门无法取证[\s\S]{0,600}?status=1[\s\S]{0,1500}?备份镜像 main 指针偏离[\s\S]{0,600}?status=1'),
+        # 2-6 判据本身依赖本地可写的 refs/remotes/origin/main：收口四步 update-ref、幽灵引用
+        # 清理、fetch 中断残留都会改它。若该引用被写成假真值，2-6 会在错误前提上放行偏离强推
+        # （C36 对 loose 覆盖差异只记明细不判 FAIL，2026-12-15 实证 EXIT=0）。故 2-6 必须先以
+        # ls-remote 取 origin 真值自证，且不一致时独立拒绝——两项缺一即等于旁路重新打开。
+        ("防线 2-6 远端真值核验", r'git\s+ls-remote\s+origin\s+refs/heads/main'),
+        ("防线 2-6 假真值拒绝", r'备份镜像 main 闸门取证不一致[\s\S]{0,600}?status=1'),
         ("推送清单单次读取", r"PUSH_LIST=\$\(cat\)"),
         ("自检通过标记", r"\[pre-push\]\s*架构自检通过。"),
         ("推送放行标记", r"\[pre-push\]\s*门禁全部通过，放行推送。"),
