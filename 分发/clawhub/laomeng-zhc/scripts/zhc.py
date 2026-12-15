@@ -15,7 +15,7 @@ zhc —— 纯中文编程语言编译器（三目标：x86-64 原生可执行�
     python zhc.py 源码.zc --run           # 编译并运行
     python zhc.py 源码.zc --emit-c        # 只输出中间 C 代码
 
-版本：ZHC-LANG 2.0（语言契约 1.8）
+版本：ZHC-LANG 2.2（语言契约 1.8）
 著作：BY LAOMENG 网络工作室（孟祥辉）
 声明：版权与制作信息统一由 --关于 输出，源码与注释不另行标注。
 """
@@ -37,7 +37,7 @@ import tempfile
 
 # 产品身份：全部对外声明集中在此，其余位置不重复标注
 ZHC_产品名 = "zhc 纯中文编程语言编译器"
-ZHC_版本 = "2.0"
+ZHC_版本 = "2.2"
 ZHC_契约版 = "1.8"
 ZHC_著作权 = "BY LAOMENG 网络工作室（孟祥辉）"
 ZHC_联系 = "mxh6789@live.cn"
@@ -82,8 +82,119 @@ def Mxh_R3_c_str(s):
     return "".join(out)
 
 
+def _自身目录():
+    """本文件所在目录，源码态与编译态都返回真实目录。
+
+    源码态：__file__ 即真实 .py 路径。
+    编译态：Nuitka 4.x 的 __compiled__ 没有 absolute_path 属性，__file__ 又是不落盘
+    的伪装路径（实测指向 <产物目录>/zhc.py 却并不存在）。此时必须改读 containing_dir /
+    original_argv0 / process_exe，否则会把"桥""安全"拼到伪路径下，自检直接找不到模块。
+    """
+    try:
+        产物 = globals().get("__compiled__")
+        if 产物 is not None:
+            # onefile 下 __file__ 与 containing_dir 都指向临时解压目录，必须优先用
+            # 真实启动路径 original_argv0 / process_exe，否则"桥"会被定位到解压目录。
+            if getattr(产物, "onefile", False):
+                顺序 = ("original_argv0", "process_exe", "containing_dir")
+            else:
+                顺序 = ("containing_dir", "original_argv0", "process_exe")
+            for 名 in 顺序:
+                v = getattr(产物, 名, "") or ""
+                if not v or not isinstance(v, str):
+                    continue
+                if os.path.isdir(v):
+                    return os.path.abspath(v)
+                d = os.path.dirname(os.path.abspath(v))
+                if os.path.isdir(d):
+                    return d
+    except Exception:  # noqa: BLE001
+        pass
+    if getattr(sys, "frozen", False) and sys.executable:
+        d = os.path.dirname(os.path.abspath(sys.executable))
+        if os.path.isdir(d):
+            return d
+    p = globals().get("__file__") or (sys.argv[0] if sys.argv else "") or ""
+    p = os.path.abspath(p)
+    if os.path.isdir(p):
+        return p
+    return os.path.dirname(p) or p
+
+
+def _真实Python():
+    """返回可执行的真实 Python 解释器路径，供生成物烧录与外部调用。
+
+    编译态下 sys.executable 指向本程序产物本身，绝不能当成解释器烧进 C 代码，
+    否则生成的程序会把本程序当 python 启动。解析顺序：
+    环境变量 ZHC_PY → 源码态 sys.executable → 产物同目录 venv / ../venv-train → PATH。
+    全部落空返回空串，让桥走 B001 降级，不臆造路径。
+    """
+    def _可用(p):
+        if not p or not os.path.isfile(p):
+            return False
+        # Windows 应用执行别名是 0 字节重解析点，调用会弹商店，不能当解释器
+        if "\\windowsapps\\" in p.lower():
+            return False
+        try:
+            if os.path.getsize(p) == 0:
+                return False
+        except OSError:
+            return False
+        return True
+
+    候选 = os.environ.get("ZHC_PY") or ""
+    if _可用(候选):
+        return 候选
+    编译态 = (globals().get("__compiled__") is not None) or bool(getattr(sys, "frozen", False))
+    if not 编译态 and _可用(sys.executable):
+        return sys.executable
+    基 = _工程根()
+    for 相对 in (("venv-train", "Scripts", "python.exe"),
+                 ("venv", "Scripts", "python.exe"),
+                 ("Scripts", "python.exe"),
+                 ("python.exe",),
+                 ("..", "venv-train", "Scripts", "python.exe")):
+        q = os.path.normpath(os.path.join(基, *相对))
+        if _可用(q):
+            return q
+    try:
+        import shutil as _sh
+        for 名 in ("python.exe", "python3.exe", "python"):
+            q = _sh.which(名)
+            if _可用(q):
+                return q
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _工程根():
+    """工程根目录：环境变量 ZHC_HOME 优先，其次从产物所在目录向上找锚点目录。
+
+    编译产物常落在 dist/ 或 build/ 下，直接取 __file__ 的 dirname 会定位不到
+    "桥"与"安全"；这里向上最多 5 层找锚点，找不到才回落到产物目录。
+    """
+    覆盖 = os.environ.get("ZHC_HOME") or ""
+    if 覆盖 and os.path.isdir(覆盖):
+        return os.path.abspath(覆盖)
+    基 = _自身目录()
+    for _ in range(5):
+        for 名 in ("桥", "安全", "知识库"):
+            if os.path.isdir(os.path.join(基, 名)):
+                return 基
+        父 = os.path.dirname(基)
+        if 父 == 基:
+            break
+        基 = 父
+    return _自身目录()
+
+
 def _桥目录():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "桥")
+    return os.path.join(_工程根(), "桥")
+
+
+def _安全模块目录():
+    return os.path.join(_工程根(), "安全")
 
 # 全角符号 -> 半角符号（仅符号，不触碰汉字）
 FULL2HALF = {
@@ -166,6 +277,24 @@ def Mxh_K1_is_word_char(ch):
     code = ord(ch)
     # CJK 基本区 / 扩展A / 兼容区
     return (0x4E00 <= code <= 0x9FFF) or (0x3400 <= code <= 0x4DBF) or (0xF900 <= code <= 0xFAFF)
+
+
+def Mxh_K1_kw_tail_ok(s, pos, n):
+    """R19 前瞻仲裁：判断从 pos 起是否还能切出一个关键字。
+
+    用途只有一个——右边界检查失败（关键字后面紧贴词字符）时，区分两种情形：
+      「为列表」 切掉「为」后剩「列表」，仍是关键字 → 应当切分；
+      「当前数」 切掉「当」后剩「前数」，切不出关键字 → 必须整体当作标识符。
+    """
+    if pos >= n:
+        return False
+    for kw in KEYWORDS_SORTED:
+        if s.startswith(kw, pos):
+            j = pos + len(kw)
+            if j < n and Mxh_K1_is_word_char(s[j]):
+                continue
+            return True
+    return False
 
 
 class Mxh_K1_Token:
@@ -413,12 +542,23 @@ class Mxh_K1_Lexer:
                     # 不能按关键字切分。例：「当前」≠「当」+「前」，「文本A」≠「文本」+「A」。
                     j = self.i + len(kw)
                     if j < n and Mxh_K1_is_word_char(s[j]):
-                        break
+                        # 前瞻仲裁（R19）：结构型关键字后面紧跟内容本来合法
+                        # （「为列表」=「为」+「列表」），只在"切掉它之后仍能切出关键字"时接受，
+                        # 借此保住「当前数」「定义值」「记录长度」这类合法标识符不被误拆。
+                        if buf or kw in NAME_KW or not Mxh_K1_kw_tail_ok(s, j, n):
+                            break
                     # 左侧黏连：P4 新增词（表/记录/列表/遍历/记作/任意值/长度/取元素…）
                     # 若前面紧贴标识符字符，说明它是更长标识符的尾巴，不能切。
                     # 例：「字符串长度」「值_列表」「数据表」都必须是单个标识符。
                     # 存量词不做此检查——它们从 P0/P1 起就允许无空格连写（如「真则」）。
-                    if kw in P4_NEW_WORDS and self.i > 0 and Mxh_K1_is_word_char(s[self.i - 1]):
+                    # 左侧黏连（R19）：判定基准是"当前是否正在累积标识符"（buf 非空），
+                    # 不能看源码前一字符——「为列表」里「列表」虽然紧贴「为」，但「为」已是
+                    # 独立 token，此时「列表」必须按关键字切分（旧写法会把它并进标识符，报 E204）。
+                    # 名词／值／动词型关键字一旦贴在标识符尾部，说明它只是标识符的一部分：
+                    # 「数量文本」「结果输出」「校验真」都是合法标识符，不得拆开。
+                    # 结构型关键字（为／则／如果／当／循环／从／到／步／结束／且／或／记作…）
+                    # 不在此列，它们是语法边界，「定义甲为整数」这类无空格连写依赖其照常切分。
+                    if buf and kw in NAME_KW:
                         break
                     matched = kw
                     break
@@ -1016,6 +1156,19 @@ for _bn in BUILTINS:
 # 必须重建分词索引：否则「读字节」会被关键字「字节」截断成「读」+「字节」
 KEYWORDS_SORTED = sorted(set(KEYWORDS), key=len, reverse=True)
 KW_SET = set(KEYWORDS)
+
+# 名词／值／动词型关键字闭集（R19）：这些词不允许被当作"标识符的尾巴"从中间切开。
+# 类型词 + P4 容器词 + 内置函数名 + 真假与非 + 声明类动词。
+# 结构型关键字（为／则／如果／当／循环／从／到／步／结束／且／或／记作／外部／位运算）不在内，
+# 它们是语法边界，必须无条件切分。
+NAME_KW = frozenset(
+    set(TYPE_KW) | set(P4_NEW_WORDS) | {
+        "真", "假", "非", "定义", "设", "输出", "输入", "函数", "返回", "接受",
+    }
+)
+# 注：内置函数名（BUILTINS）刻意不入 NAME_KW。内置名后紧跟 "(" 时必为调用，
+# 若并入前一标识符会把「变量名+函数名」连写（如 位量转文本(...)）解析成单个标识符，
+# 使原本可编译的程序退化为 E302 未定义函数调用——R19 首版曾因此造成 v1s 83_42 回归。
 
 
 # 允许在实参位置直接写类型词的 (内置函数名, 参数下标)，下标 0 基。
@@ -2964,6 +3117,85 @@ static const char* zhc_export_call(const char* mod, const char* meth, const char
     return out.p;
 }
 '''
+Mxh_R1_调试运行时 = r"""
+/* ===== ZHC 调试运行时（仅 --调试 构建注入；普通构建不含本段） =====
+   协议：调试器 → 程序走的是一行一条文本命令（B 断点集合 / C 继续 / N 单步 / Q 退出），
+   程序 → 调试器走的是以 "E " 开头的事件行（READY / HIT / VAR）。
+   行号一律是**中文源码行号**：插桩点由编译器按中文行记账生成，不存在反查错位。 */
+/* 事件哨兵：程序自身输出与调试事件共用同一管道，事件行一律以此前缀开头，
+   调试器按哨兵切分，输出无换行时也不会与事件粘连。 */
+#define ZHC_DBG_TAG "\001DBG "
+static int zhc_dbg_on = 0;
+static int zhc_dbg_step = 0;
+static int zhc_dbg_bp[512];
+static int zhc_dbg_bpn = 0;
+
+static int zhc_dbg_has_bp(int line) {
+    int i;
+    for (i = 0; i < zhc_dbg_bpn; i++) { if (zhc_dbg_bp[i] == line) return 1; }
+    return 0;
+}
+
+static void zhc_dbg_set_bp(const char *s) {
+    zhc_dbg_bpn = 0;
+    while (s && *s && zhc_dbg_bpn < 512) {
+        int v = 0; int got = 0;
+        while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; got = 1; }
+        if (got) { zhc_dbg_bp[zhc_dbg_bpn++] = v; }
+        if (*s == ',' || *s == ' ') { s++; } else if (*s) { s++; }
+    }
+}
+
+static void zhc_dbg_init(void) {
+    char buf[512];
+    zhc_dbg_on = (getenv("ZHC_DEBUG") != NULL);
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "READY\n"); fflush(stdout);
+    if (!fgets(buf, sizeof buf, stdin)) { exit(0); }
+    if (buf[0] == 'B') { zhc_dbg_set_bp(buf + 1); }
+}
+
+static int zhc_dbg_should_stop(int line) {
+    if (zhc_dbg_step) { zhc_dbg_step = 0; return 1; }
+    return zhc_dbg_has_bp(line);
+}
+
+static void zhc_dbg_stop(int line) {
+    char buf[512];
+    if (!zhc_dbg_on) return;
+    if (!zhc_dbg_should_stop(line)) return;
+    printf(ZHC_DBG_TAG "HIT %d\n", line); fflush(stdout);
+    for (;;) {
+        if (!fgets(buf, sizeof buf, stdin)) { exit(0); }
+        if (buf[0] == 'B') { zhc_dbg_set_bp(buf + 1); continue; }
+        if (buf[0] == 'N') { zhc_dbg_step = 1; return; }
+        if (buf[0] == 'C') { return; }
+        if (buf[0] == 'Q') { exit(0); }
+    }
+}
+
+static void zhc_dbg_vi(int line, const char *name, long long v) {
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "VAR %d %s i %lld\n", line, name, v); fflush(stdout);
+}
+static void zhc_dbg_vf(int line, const char *name, double v) {
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "VAR %d %s f %g\n", line, name, v); fflush(stdout);
+}
+static void zhc_dbg_vs(int line, const char *name, const char *v) {
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "VAR %d %s s %s\n", line, name, v ? v : "(空指针)"); fflush(stdout);
+}
+static void zhc_dbg_vp(int line, const char *name, const void *v) {
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "VAR %d %s p %p\n", line, name, v); fflush(stdout);
+}
+static void zhc_dbg_vt(int line, const char *name) {
+    if (!zhc_dbg_on) return;
+    printf(ZHC_DBG_TAG "VAR %d %s t <对象>\n", line, name); fflush(stdout);
+}
+"""
+
 
 class Mxh_K0_Compiler:
     def __init__(self, tokens, target="x86-64"):
@@ -2979,6 +3211,13 @@ class Mxh_K0_Compiler:
         self.label_seq = 0
         self.cur_func = None
         self.cur_buf = self.lines
+        # 源码映射表采集（P2）：emit 时按「当前记号行号」记账，只在内存记录，
+        # 不向生成的 C 插入任何 #line，生成文本与未开映射时逐字节一致。
+        self.映射原始 = []
+        self.插桩关闭 = 0        # (缓冲列表, 缓冲内下标, 中文源码行号, C 行文本)
+        self.调试 = False          # --调试 构建：语句级插桩，仅供调试会话，普通构建零影响
+        self.最后映射 = []        # 装配后填：C 绝对行号 -> 中文源码行号
+        self._上一条源行 = 0
         # 同一进程内可能多次编译（LSP 复用），每次编译重置定位锚，避免上一轮残留
         Mxh_K4_定位锚 = tokens[0] if tokens else None
         Mxh_K4_语句锚 = tokens[0] if tokens else None
@@ -3110,8 +3349,76 @@ class Mxh_K0_Compiler:
         self.label_seq += 1
         return f"{tag}{self.label_seq}"
 
+    def 当前源行(self):
+        """emit 时刻的源码行号：取最后一个已消耗记号的所在行。
+
+        语句级映射足够支撑断点与单步（表达式内部不细分），也避免改动解析流程。
+        """
+        if not self.toks:
+            return 0
+        t = self.toks[max(0, min(self.p - 1, len(self.toks) - 1))]
+        return getattr(t, "line", 0) or 0
+
     def emit(self, line=""):
-        self.cur_buf.append("    " + line if line else "")
+        if line:
+            去空 = line.strip()
+            # 纯结构行（块开合/收尾括号）不记账：调试器只在语句行停靠，
+            # 让它们不带行号，映射表里就只有真正可设断点的 C 行。
+            if 去空 in ("{", "}") or 去空.startswith("}") or 去空.startswith("else"):
+                self.cur_buf.append("    " + line)
+                return
+            行号 = self.当前源行()
+            self._上一条源行 = 行号
+            插桩 = self.调试插桩(行号) if (self.调试 and 行号 > 0) else []
+            # return 前插桩：语句本身不返回，插在它后面就是死代码，调试器停不下来。
+            if 插桩 and 去空.startswith("return"):
+                self.cur_buf.extend(插桩)
+                self.cur_buf.append("    " + line)
+                位置 = len(self.cur_buf) - 1
+            else:
+                self.cur_buf.append("    " + line)
+                位置 = len(self.cur_buf) - 1
+                self.cur_buf.extend(插桩)
+            self.映射原始.append((self.cur_buf, 位置, 行号, line))
+        else:
+            self.cur_buf.append("")
+
+    def 调试插桩(self, 行号):
+        """为一条语句生成调试插桩：先上报可见变量，再在断点/单步处停住。
+
+        变量按作用域由内向外收集（内层遮蔽外层），上报的是**本条语句执行后**的值，
+        所以断点停在该语句行尾——与「停在这一行做了什么」的直觉一致。
+        """
+        if not self.调试 or 行号 <= 0 or self.插桩关闭:
+            return []
+        可见 = []
+        已收 = set()
+        for sc in reversed(self.scopes):
+            for 名, (cname, typ) in sc.items():
+                if 名 in 已收:
+                    continue
+                已收.add(名)
+                可见.append((名, cname, typ))
+        if len(可见) > 64:
+            可见 = 可见[:64]
+        宏 = {"int": "vi", "bool": "vi", "u8": "vi", "u64": "vi",
+              "double": "vf", "str": "vs", "ptr": "vp"}
+        块 = []
+        for 名, cname, typ in 可见:
+            m = 宏.get(typ, "vt")
+            名c = Mxh_R3_c_str(名)
+            if m == "vi":
+                块.append("    zhc_dbg_vi(%d, %s, (long long)%s);" % (行号, 名c, cname))
+            elif m == "vf":
+                块.append("    zhc_dbg_vf(%d, %s, (double)%s);" % (行号, 名c, cname))
+            elif m == "vs":
+                块.append("    zhc_dbg_vs(%d, %s, (const char*)%s);" % (行号, 名c, cname))
+            elif m == "vp":
+                块.append("    zhc_dbg_vp(%d, %s, (const void*)%s);" % (行号, 名c, cname))
+            else:
+                块.append("    zhc_dbg_vt(%d, %s);" % (行号, 名c))
+        块.append("    zhc_dbg_stop(%d);" % 行号)
+        return 块
 
     # ---------------- 程序结构
     def scan_signatures(self):
@@ -3426,8 +3733,14 @@ class Mxh_K0_Compiler:
         self.emit("{")
         self.push_scope()
         cname = self.declare(name, "int")
-        self.emit(f"{C_TYPE['int']} _b = {e_from}, _e = {e_to}, _s = {e_step};")
-        self.emit(f"for ({C_TYPE['int']} {cname} = _b; _s > 0 ? {cname} <= _e : {cname} >= _e; {cname} += _s) {{")
+        # 循环头的 C 变量在 for 里才诞生，此处插桩会引用尚未声明的标识符（C2065），
+        # 且「循环 行」本身不是可停靠语句：停靠交给循环体首句。
+        self.插桩关闭 += 1
+        try:
+            self.emit(f"{C_TYPE['int']} _b = {e_from}, _e = {e_to}, _s = {e_step};")
+            self.emit(f"for ({C_TYPE['int']} {cname} = _b; _s > 0 ? {cname} <= _e : {cname} >= _e; {cname} += _s) {{")
+        finally:
+            self.插桩关闭 -= 1
         self.parse_block(stop={"结束"})
         self.emit("}")
         self.pop_scope()
@@ -3456,8 +3769,12 @@ class Mxh_K0_Compiler:
                 f"文字请改用 循环 下标 从 0 到 文本长度-1 步 1",
                 码="E401", 行=line, 列=_起.col,
                 期望="容器（表／记录／列表）", 实际=TYPE_CN.get(e_typ, e_typ))
-        self.emit(f"{C_TYPE['any']} {it} = {e_code};")
-        self.emit(f"int64_t _ix{seq} = 0;")
+        self.插桩关闭 += 1
+        try:
+            self.emit(f"{C_TYPE['any']} {it} = {e_code};")
+            self.emit(f"int64_t _ix{seq} = 0;")
+        finally:
+            self.插桩关闭 -= 1
         self.expect_kw("记作")
         name = self.expect_id()
         if e_typ == "list":
@@ -3468,8 +3785,12 @@ class Mxh_K0_Compiler:
             vtyp, vexpr = "any", f"zhc_iter({it}, _ix{seq})"
         cname = self.declare(name, vtyp)
         # 上界每轮重算：循环体里 追加/置 改变了长度也能安全收敛
-        self.emit(f"for (; _ix{seq} < zhc_len({it}); ++_ix{seq}) {{")
-        self.emit(f"{C_TYPE[vtyp]} {cname} = {vexpr};")
+        self.插桩关闭 += 1
+        try:
+            self.emit(f"for (; _ix{seq} < zhc_len({it}); ++_ix{seq}) {{")
+            self.emit(f"{C_TYPE[vtyp]} {cname} = {vexpr};")
+        finally:
+            self.插桩关闭 -= 1
         self.parse_block(stop={"结束"})
         self.emit("}")
         self.pop_scope()
@@ -3919,13 +4240,16 @@ class Mxh_K0_Compiler:
         # 桥的落点与解释器路径在编译期烧进 C 源，运行时可用 ZHC_BRIDGE_HOME / ZHC_PY 覆盖。
         # 烧进去只是「默认值」，桥仍可整体不可用（B001），编译与运行不因此失败。
         out.append("#define ZHC_BRIDGE_HOME_BURN " + Mxh_R3_c_str(_桥目录()))
-        out.append("#define ZHC_PY_BURN " + Mxh_R3_c_str(sys.executable or ""))
+        out.append("#define ZHC_PY_BURN " + Mxh_R3_c_str(_真实Python()))
         out.append("")
         if not 目标wasm:
             out.append('#pragma comment(lib, "kernel32.lib")')
             out.append('#pragma comment(lib, "user32.lib")')
             out.append('#pragma comment(lib, "shell32.lib")')
         out.append(Mxh_R1_RUNTIME)
+        if self.调试:
+            # 调试运行时只在 --调试 构建里注入；普通构建的 C 文本逐字节不变。
+            out.append(Mxh_R1_调试运行时)
         out.append("")
         for sig in self.funcs:
             ret = C_TYPE[sig.ret] if sig.ret else "void"
@@ -3935,6 +4259,7 @@ class Mxh_K0_Compiler:
             else:
                 out.append(f"static {ret} {sig.cname}({params});")
         out.append("")
+        缓冲起点 = []          # (缓冲列表, 该缓冲首行在 out 中的下标)
         for sig in self.funcs:
             entry = self.func_bodies.get(sig.cname)
             if entry is None:
@@ -3950,17 +4275,44 @@ class Mxh_K0_Compiler:
                 else:
                     default_val = '""'
                 out.append("    return " + default_val + ";")
+            缓冲起点.append((body, len(out)))
             out.extend(body)
             out.append("}")
             out.append("")
         out.append("int main(void) {")
         out.append("    zhc_init_args();")
+        if self.调试:
+            out.append("    zhc_dbg_init();")
         out.append("    SetConsoleOutputCP(65001);")
         out.append("    SetConsoleCP(65001);")
+        缓冲起点.append((self.lines, len(out)))
         out.extend(self.lines)
         out.append("    return 0;")
         out.append("}")
+        self.最后映射 = self._汇总映射(out, 缓冲起点)
         return "\n".join(out)
+
+    def _汇总映射(self, out, 缓冲起点):
+        """把缓冲内下标换算成最终 C 文件绝对行号，产出 C 行 -> 中文源码行 映射。"""
+        if not self.映射原始:
+            return []
+        段起行 = []
+        行 = 1
+        for 段 in out:
+            段起行.append(行)
+            行 += 段.count("\n") + 1
+        起点表 = {}
+        for 缓冲, 起下标 in 缓冲起点:
+            起点表[id(缓冲)] = 起下标
+        结果 = []
+        for 缓冲, 下标, 中文行, 文本 in self.映射原始:
+            起下标 = 起点表.get(id(缓冲))
+            if 起下标 is None:
+                continue
+            C行 = 段起行[起下标 + 下标]
+            结果.append({"c": C行, "zc": 中文行, "文本": 文本.strip()})
+        结果.sort(key=lambda 项: 项["c"])
+        return 结果
 
 
 def Mxh_R3_c_string(text):
@@ -4010,7 +4362,7 @@ def Mxh_原子落盘(源文件, 目标路径):
         raise
 
 
-def Mxh_R3_build(c_path, exe_path):
+def Mxh_R3_build(c_path, exe_path, 调试=False):
     """在 ASCII 临时目录中调用 cl 构建，规避中文路径与 cmd 引号转义问题。"""
     import tempfile
     import hashlib
@@ -4021,7 +4373,9 @@ def Mxh_R3_build(c_path, exe_path):
         raise Mxh_K4_编译错误("[E901] 未找到 vcvars64.bat，请安装 Visual Studio Build Tools（或先设置 VSCMD 环境）",
                      码="E901", 行=0, 列=0, 类别="构建")
 
-    tag = hashlib.md5(os.path.abspath(exe_path).encode("utf-8")).hexdigest()[:10]
+    # 用 sha256 而非 md5：Windows 官方 Python 内置 _sha256，不依赖 openssl(libcrypto) 后端，
+    # 便于 standalone 分发包裁掉 4.95MB 的 dlbcrypto-3.dll。此值仅作临时目录命名，语义无关。
+    tag = hashlib.sha256(os.path.abspath(exe_path).encode("utf-8")).hexdigest()[:10]
     work = os.path.join(tempfile.gettempdir(), "zhc_build", tag)
     os.makedirs(work, exist_ok=True)
 
@@ -4035,11 +4389,16 @@ def Mxh_R3_build(c_path, exe_path):
         # 同一份 C 连编两次产物字节一致（否则每次构建哈希都漂移，产物完整性无从校验）。
         # VS2015 及更早不认识该开关，失败不留 prog.exe，自动回退为普通构建。
         f.write("del prog.exe >nul 2>&1\r\n")
-        f.write("cl /nologo /utf-8 /O2 /Brepro prog.c /Fe:prog.exe /link /Brepro /SUBSYSTEM:CONSOLE\r\n")
-        f.write("if not exist prog.exe (\r\n")
-        f.write("echo [zhc] 当前工具链不支持 /Brepro，已回退普通构建（产物哈希不可复现）\r\n")
-        f.write("cl /nologo /utf-8 /O2 prog.c /Fe:prog.exe /link /SUBSYSTEM:CONSOLE\r\n")
-        f.write(")\r\n")
+        if 调试:
+            # 调试构建：/Od 不做优化（变量不被优化掉、行号可停靠），/Zi 出 PDB；
+            # 与 /Brepro（要求产物字节可复现）互斥，故调试构建不追求可复现哈希。
+            f.write("cl /nologo /utf-8 /Od /Zi prog.c /Fe:prog.exe /link /DEBUG /SUBSYSTEM:CONSOLE\r\n")
+        else:
+            f.write("cl /nologo /utf-8 /O2 /Brepro prog.c /Fe:prog.exe /link /Brepro /SUBSYSTEM:CONSOLE\r\n")
+            f.write("if not exist prog.exe (\r\n")
+            f.write("echo [zhc] 当前工具链不支持 /Brepro，已回退普通构建（产物哈希不可复现）\r\n")
+            f.write("cl /nologo /utf-8 /O2 prog.c /Fe:prog.exe /link /SUBSYSTEM:CONSOLE\r\n")
+            f.write(")\r\n")
 
     try:
         r = subprocess.run([bat], capture_output=True, text=True, encoding="mbcs",
@@ -4064,7 +4423,7 @@ def Mxh_R3_build(c_path, exe_path):
 def Mxh_R3_find_wasi_sdk():
     """定位 wasi-sdk（含 clang 与 wasi-sysroot）。返回 (clang 路径, sysroot 路径) 或 (None, 缺口说明)。
 
-    查找顺序：环境变量 ZHC_WASI_SDK（指向 wasi-sdk 根目录，或直接指向 bin\clang.exe）
+    查找顺序：环境变量 ZHC_WASI_SDK（指向 wasi-sdk 根目录，或直接指向 bin\\clang.exe）
     > D:\ZHC-toolchain\wasi-sdk 下的任意解包目录 > 常见安装位置。
     本函数只读不写，找不到时如实报缺口，不下载、不改 PATH。
     """
@@ -4317,6 +4676,11 @@ def main():
     ap.add_argument("--运行限时", type=int, default=20, dest="运行限时",
                     help="--run 时生成程序的最长运行秒数，超时按进程树强制终止（默认 20）")
     ap.add_argument("--keep-c", action="store_true", help="保留中间 C 文件")
+    ap.add_argument("--调试", action="store_true", dest="调试",
+                    help="生成带调试插桩的 x86-64 构建（供 DAP 调试器使用：断点/单步/看变量）")
+    ap.add_argument("--映射", nargs="?", const="-", default=None, dest="映射",
+                    help="输出源码映射表（C 行号 -> 中文源码行号）到指定 JSON 路径；"
+                         "不带路径时打印到标准输出（此时不能与 --emit-c 同用）")
     ap.add_argument("--api", action="store_true", help="打印系统级类型与内置函数手册")
     ap.add_argument("--关于", "--about", action="store_true", dest="关于",
                     help="打印版本、著作权与制作说明（产品身份的唯一声明位置）")
@@ -4354,7 +4718,16 @@ def main():
 
     try:
         tokens = Mxh_K1_Lexer(src).run()
-        c_code = Mxh_K0_Compiler(tokens, target=目标).compile()
+        if args.调试 and 目标 != "x86-64":
+            print("[参数冲突] --调试 目前只支持 x86-64 目标（wasm 两个目标无宿主调试通道）", file=sys.stderr)
+            return 2
+        if args.调试 and args.映射 is not None:
+            print("[参数冲突] --调试 与 --映射 不可同时使用：调试构建自带插桩行，映射表以普通构建为准",
+                  file=sys.stderr)
+            return 2
+        编译器 = Mxh_K0_Compiler(tokens, target=目标)
+        编译器.调试 = bool(args.调试)
+        c_code = 编译器.compile()
     except Mxh_K4_编译错误 as e:
         if args.诊断:
             # 结构化诊断：码/行/列/期望/实际 供 LSP 与智能体直接取用，消息键保留原措辞
@@ -4367,6 +4740,24 @@ def main():
         print(json.dumps({"ok": True, "消息": "", "码": None, "行": None, "列": None,
                           "期望": None, "实际": None, "类别": None}, ensure_ascii=False))
         return 0
+
+    if args.映射 is not None:
+        if args.映射 == "-" and args.emit_c:
+            print("[参数冲突] --映射 不带路径时写标准输出，与 --emit-c 冲突：请给 --映射 指定 JSON 路径",
+                  file=sys.stderr)
+            return 2
+        表 = {"版本": "1.0", "工具": "zhc 源码映射表",
+              "源": os.path.abspath(args.source), "目标": 目标,
+              "源行数": len(src.splitlines()),
+              "映射": 编译器.最后映射}
+        文本 = json.dumps(表, ensure_ascii=False, indent=1)
+        if args.映射 == "-":
+            print(文本)
+        else:
+            with open(args.映射, "w", encoding="utf-8") as f:
+                f.write(文本)
+        if not args.emit_c:
+            return 0
 
     if args.emit_c:
         print(c_code)
@@ -4383,7 +4774,7 @@ def main():
     elif 目标 == "wasm32-wasi":
         ok, log = Mxh_R3_build_wasm(c_path, exe_path)
     else:
-        ok, log = Mxh_R3_build(c_path, exe_path)
+        ok, log = Mxh_R3_build(c_path, exe_path, 调试=bool(args.调试))
     if not ok:
         print("[本地构建失败] 中间 C 代码已保留，便于定位：", c_path, file=sys.stderr)
         print(log, file=sys.stderr)
@@ -4421,7 +4812,53 @@ def main():
     return 0
 
 
+# 安全/哨兵.py 的期望 sha256。改动哨兵必须同步此处，否则启动即拒跑。
+# 这是「哨兵自己被改写」的唯一发现点：哨兵锚不住自己的摘要，只能由外部锚。
+_哨兵摘要 = "33558B17256445A4B7313ACCAA8981D9772D759579278A914645BBEE31502363"
+# 哨兵锚表 + 公钥锚的指纹。编译产物（.pyd / 单文件 exe）下无法比对 .py 摘要，
+# 此时本常量是「哨兵自己被改写」的唯一发现点，必须与本文件同批修订。
+_哨兵指纹 = "574F449D9AEEFEF65A572E14ACBDC88E613569605A8FF13B06003B48DDFAA0FD"
+
+
+def _安全自检入口():
+    """
+    启动期安全自检：完整性 + 发行授权 + 独立哨兵，多路结论取最严。
+
+    【加固要点】此前校验器自身是单点——只要把 完整性.Mxh_业务自检 改为直接 return 0，
+    整条防护链即失效，且改完还能顺手重算指纹清单。现在并行挂一条不 import 完整性/
+    签名 的独立实现（安全/哨兵.py，自带硬编码指纹与公钥指纹锁），两侧必须同时通过；
+    任一侧抛异常（典型即校验器被摘除/改签名）一律按拒跑处理，不再吞成 0。
+    """
+    try:
+        import os as _os
+        _安全p = _安全模块目录()
+        if _os.path.isdir(_安全p) and _安全p not in sys.path:
+            sys.path.insert(0, _安全p)
+    except Exception:  # noqa: BLE001
+        return 3
+    结论 = []
+    try:
+        import 完整性 as _完整性
+        结论.append(_完整性.Mxh_业务自检(严格=True, 静默=True))
+    except Exception:  # noqa: BLE001 校验器不可用即视为不可信
+        结论.append(3)
+    try:
+        import 哨兵 as _哨兵
+        结论.append(_哨兵.Mxh_哨兵校验(自身摘要=_哨兵摘要))
+        # 编译产物下 .py 摘要不可比对，锚表指纹是此时唯一的自身完整性约束。
+        if _哨兵.Mxh_哨兵指纹() != _哨兵指纹:
+            结论.append(3)
+    except Exception:  # noqa: BLE001 同上
+        结论.append(3)
+    return max(结论) if 结论 else 3
+
+
 if __name__ == "__main__":
+    if _安全自检入口() >= 3:
+        print("[安全自检] 未通过启动校验（核心代码被改动 / 来源不可信 / 发行版未授权），已停止运行。"
+              "如为自研分支，请先在工程根执行：python 方案\\工具\\安全工厂.py 构建",
+              file=sys.stderr, flush=True)
+        sys.exit(3)
     try:
         sys.exit(main())
     except Mxh_K4_编译错误 as e:
