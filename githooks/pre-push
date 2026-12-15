@@ -161,6 +161,55 @@ if [ -n "$del_slash" ]; then
     fi
 fi
 
+# --- 防线 2-6：备份镜像 main 指针闸门（2026-12-15 加固）---
+# 实证（39.44.57c / PR #164）：squash 合并后备份裸库 `main` 仍指向被 squash 掉的特性提交，
+#   普通 `git push backup main` 判非快进失败，须 `--force-with-lease=main:<备份侧旧 sha>` 强推
+#   才能补齐。强推本身合法——留证物是 `pre-squash/`，`main` 只是镜像指针——但它把「备份 main
+#   该指向哪个 sha」完全交给人手里那条命令：一旦拿错 sha（旧提交、误取特性分支 tip）强推上去，
+#   备份侧 main 静默偏离真值，而推送会成功、门禁全绿，事后只有靠三方读数比对才发现。
+#   这是本轮第③条踩坑唯一没有机检的环节，故在此补一道。
+# 判据：推 `backup` 的 `refs/heads/main` 时，本地待推 sha 必须能由 `refs/remotes/origin/main`
+#   快进到达（相等，或 origin/main 为其祖先）。跟踪引用取不到时 fail-closed 拒绝。
+# 三种常态不误拦：① squash 后 local = origin，相等；② 本地提交后先推备份再推 origin，
+#   origin/main 是祖先；③ 推 `pre-squash/*` 或删除 ref 根本不进本段。
+# 边界：只判「镜像指针有没有偏离真值」，不判备份侧当前值——squash 后分叉是正常态，此处不拦强推。
+remote_name=$1
+case "$remote_name" in
+    backup|*zhc-mirror.git*)
+        while read -r local_ref local_sha remote_ref remote_sha; do
+            [ "$remote_ref" = "refs/heads/main" ] || continue
+            [ -z "$local_sha" ] && continue
+            [ "$local_sha" = "$ZERO" ] && continue
+            origin_sha=$(git rev-parse --verify --quiet refs/remotes/origin/main 2>/dev/null)
+            if [ -z "$origin_sha" ]; then
+                echo "----------------------------------------------------------"
+                echo "[pre-push] 备份镜像 main 闸门无法取证：refs/remotes/origin/main 不存在，推送被拒绝。"
+                echo "  待推 sha：$local_sha"
+                echo "[pre-push] 备份侧 main 是 origin/main 的镜像指针，无 origin 真值即无从判定，按 fail-closed 处理。"
+                echo "           请先 git fetch origin main，确认跟踪引用落地后重推。"
+                echo "----------------------------------------------------------"
+                status=1
+                continue
+            fi
+            [ "$origin_sha" = "$local_sha" ] && continue
+            if git merge-base --is-ancestor "$origin_sha" "$local_sha" 2>/dev/null; then
+                continue
+            fi
+            echo "----------------------------------------------------------"
+            echo "[pre-push] 备份镜像 main 指针偏离，推送被拒绝（backup refs/heads/main）："
+            echo "  待推 sha：$local_sha"
+            echo "  origin/main：$origin_sha"
+            echo "[pre-push] 备份裸库的 main 只是 origin/main 的镜像指针，不得推成偏离真值的 sha。"
+            echo "           squash 收口应先把本地 main reset --hard origin/main 对齐，再以"
+            echo "           git push --force-with-lease=main:<备份侧旧 sha> backup main 补齐。"
+            echo "----------------------------------------------------------"
+            status=1
+        done <<EOF
+$PUSH_LIST
+EOF
+        ;;
+esac
+
 # --- 防线 2-2：待推送对象体积闸门 ---
 while read -r local_ref local_sha remote_ref remote_sha; do
     [ -z "$local_sha" ] && continue
