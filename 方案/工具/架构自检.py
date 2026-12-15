@@ -3784,8 +3784,69 @@ def c36():
       "把 backup/main 的 SHA 改成旧值且不建 loose → FAIL 并点出「静默陈旧值」，并给显式 refspec 的 fetch 手径；复原 → PASS")
 
 
+def c37():
+    """「内核到底能不能跑」此前没有任何一条判据真跑过一次——本项把这条盲区封口。
+
+    设此项的由来：39.44.59 收口复核时，36 项判据全绿，而 `python -X utf8 zhc.py --version`
+    当场退出 3（启动校验拦截）。根因不是内核被改，是成对判定条件只入库了一半：
+    `安全/发行标记.txt` 在库（内核据此判定为发行态、强制要求授权），而 `安全/授权.json`
+    被 `.gitignore` 的 `**/授权.json*` 排除、永远不入库——干净检出一开即死。既有判据全是
+    静态读数（哈希同源、契约反射、文件在场），没有一条真跑内核，于是"门禁全绿、内核不可跑"
+    可以被长期掩盖，壳 GUI 上的表现只是状态栏一句「内核 --」。
+
+    判据一条：真跑一次内核 `--version`，以退出码与输出实证「可执行」。
+    - 退出 0 且输出命中 `ZHC-LANG` 版本行 → PASS（顺手记下发行标记与授权件的在场态）；
+    - 退出 3（启动校验拦截）→ FAIL，并按授权件是否在场分给两种手径；
+    - 其它非零 → FAIL；
+    - 解释器不可用、超时或异常 → WARN 并明示未取证、不据此判绿。
+    只调 `--version`（只读、不产生产物），不调 `--run`：门禁不得写盘。
+    """
+    条款 = ("内核 CLI 须真跑一次 `--version` 实证「可执行」：退出 0 且输出命中 `ZHC-LANG` 版本行判 PASS；"
+            "退出 3（启动校验拦截）判 FAIL，授权件缺失给「`安全工厂.py 授权签发`」，授权件在场仍被拒给「核机器码 / 到期日 / 指纹清单重建」；"
+            "其它非零判 FAIL；解释器不可用、超时或异常记 WARN 并明示未取证")
+    内核 = os.path.join(ZHC, "zhc.py")
+    if not os.path.isfile(内核):
+        记("C37", 条款, "FAIL", "工程根无 `zhc.py`，内核入口缺失", 内核)
+        return
+    try:
+        r = subprocess.run([sys.executable, "-X", "utf8", 内核, "--version"], cwd=ZHC,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    except subprocess.TimeoutExpired:
+        记("C37", 条款, "WARN", "内核 `--version` 超时（120s）未取证，本项不据此判绿", "")
+        return
+    except Exception as e:
+        记("C37", 条款, "WARN", "内核无法启动（" + type(e).__name__ + "），本项未取证", str(e)[:200])
+        return
+    出 = (r.stdout or b"").decode("utf-8", "replace").strip()
+    错 = (r.stderr or b"").decode("utf-8", "replace").strip()
+    首行 = (出.splitlines() or [""])[0][:120]
+    授权件 = os.path.join(ZHC, "安全", "授权.json")
+    标记件 = os.path.join(ZHC, "安全", "发行标记.txt")
+    在场 = lambda p: "在场" if os.path.isfile(p) else "缺失"
+    if r.returncode == 0:
+        if "ZHC-LANG" in 出:
+            记("C37", 条款, "PASS", "内核 CLI 可执行：" + 首行,
+              "退出 0；发行标记 %s / 授权件 %s" % (在场(标记件), 在场(授权件)))
+        else:
+            记("C37", 条款, "FAIL", "内核退出 0 但输出无 `ZHC-LANG` 版本行，版本输出口径已漂移",
+              (出 or 错)[:200])
+        return
+    if r.returncode == 3:
+        解法 = ("授权件缺失（`安全/授权.json` 未生成，按 `.gitignore` 不入库，干净检出必然走到这里）："
+                "本机执行 `python 方案\\工具\\安全工厂.py 授权签发`，或改走开发模式 "
+                "`python 方案\\工具\\安全工厂.py 发行 --清除`"
+                if not os.path.isfile(授权件) else
+                "授权件在场仍被拒：核机器码是否本机、到期日是否已过、`安全/指纹清单.json` 是否需 "
+                "`python 方案\\工具\\安全工厂.py 构建` 重建")
+        记("C37", 条款, "FAIL", "内核被启动校验拦截（退出 3），当前工作区内核不可执行",
+          "手径：" + 解法 + "；实测输出：" + (错 or 出)[:160])
+        return
+    记("C37", 条款, "FAIL", "内核 `--version` 非零退出（%d），CLI 不可用" % r.returncode,
+      (错 or 出)[:200])
+
+
 def main():
-    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34(); c35(); c36()
+    c01(); c02(); c03(); c04(); c05(); c06(); c07(); c08(); c09(); c10(); c11(); c12(); c13(); c14(); c15(); c16(); c17(); c18(); c19(); c20(); c21(); c22(); c23(); c24(); c25(); c26(); c27(); c28(); c29(); c30(); c31(); c32(); c33(); c34(); c35(); c36(); c37()
     # 调用链自证：C17 核「实现 ＝ 调用」，但若被漏调的恰是 c17() 自己，它不执行就无人核。
     # 故由 main 自己把「文件内 def cNN() 集合」与「本轮已收集结果集合」对齐，差一个即判不通过。
     应跑 = {x.upper() for x in re.findall(r"(?m)^def (c\d{2})\(", io.open(os.path.abspath(__file__), encoding="utf-8").read())}
