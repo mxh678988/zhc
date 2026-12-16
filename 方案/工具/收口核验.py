@@ -32,6 +32,23 @@ import time
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
+# 传输层回退（39.44.64）：全局 http.<url>.proxy 指向的本机代理一旦退出（端口
+# 不再监听），远端取证会硬失败——那是「通道状态」，不是「远端状态」。命中下列
+# 特征时以 `-c http.https://github.com.proxy=`（空值，等价禁用代理）直连重试
+# 一次；判据口径不变，仅在 detail 标注实际取证通道，避免把代理未启动误判成
+# 远端分支不干净（C07/C10 曾因此双红）。
+PROXY_DOWN_RE = re.compile(
+    r"Failed to connect to (?:127\.0\.0\.1|localhost)"
+    r"|Could not connect to (?:127\.0\.0\.1|localhost)")
+TRANSPORT = {"fallback": False, "reason": ""}
+
+
+def transport_note():
+    """回退发生时的通道注记；未发生返回空串。"""
+    if TRANSPORT["fallback"]:
+        return "（通道=直连：%s；判据口径不变）" % TRANSPORT["reason"]
+    return ""
+
 # 已知两套 git：首选 2.47.1。2.56.0 在 39.44.17 曾记为对 refs/remotes/ 写入
 # 异常，39.44.18b 实测后下调该归因（gh pr merge 中断与版本无关），此处仅作提示标记。
 GIT_PREFERRED = r"D:\DevEnv\Git-2.47.1\cmd\git.exe"
@@ -155,8 +172,21 @@ def main():
         # 注入 gc.auto=0 / maintenance.auto=false：核验只读，不得触发仓库
         # 后台维护（否则 git 派生的 gc 子进程会留下 0 字节 maintenance.lock，
         # 使 C12 自我触发假 FAIL）。
-        return run([git, "-c", "gc.auto=0", "-c", "maintenance.auto=false"]
-                   + args, cwd=cwd)
+        base = [git, "-c", "gc.auto=0", "-c", "maintenance.auto=false"]
+        rc, out, err = run(base + args, cwd=cwd)
+        if rc == 0:
+            return rc, out, err
+        # 传输层回退：本机代理端口未监听时直连重取一次（判据不变）。
+        if PROXY_DOWN_RE.search(err or "") and not TRANSPORT["fallback"]:
+            rc2, out2, err2 = run(
+                base + ["-c", "http.https://github.com.proxy="] + args,
+                cwd=cwd)
+            if rc2 == 0:
+                TRANSPORT["fallback"] = True
+                first = lines(err)
+                TRANSPORT["reason"] = (first[0] if first else "proxy down")[:160]
+                return rc2, out2, err2
+        return rc, out, err
 
     def gbare(args):
         return run([git, "-c", "gc.auto=0", "-c", "maintenance.auto=false",
@@ -256,8 +286,8 @@ def main():
             % (tries, (err or out)[:300]))
     elif remote_heads == ["refs/heads/main"] or (
             len(remote_heads) == 1 and remote_heads[0].endswith("refs/heads/main")):
-        add("C07", "远端分支清单", PASS, "仅 1 条：%s"
-            % remote_heads[0])
+        add("C07", "远端分支清单", PASS, "仅 1 条：%s%s"
+            % (remote_heads[0], transport_note()))
     else:
         add("C07", "远端分支清单", FAIL,
             "远端 heads 共 %d 条（应只剩 main）：%s"
@@ -504,6 +534,8 @@ def emit(results, as_json):
         payload = {
             "summary": {"PASS": n_pass, "WARN": n_warn, "FAIL": n_fail,
                         "total": len(results)},
+            "transport": {"fallback": TRANSPORT["fallback"],
+                          "reason": TRANSPORT["reason"]},
             "items": [r.as_dict() for r in results],
         }
         sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -512,6 +544,9 @@ def emit(results, as_json):
         for r in results:
             sys.stdout.write("[%s] %s %s\n" % (r.status, r.cid, r.name))
             sys.stdout.write("       %s\n" % r.detail)
+        if TRANSPORT["fallback"]:
+            sys.stdout.write("传输通道：本机代理不可达，远端取证经直连完成"
+                             "（判据口径不变）\n")
         sys.stdout.write("-" * 60 + "\n")
         sys.stdout.write("PASS=%d WARN=%d FAIL=%d 合计=%d  => %s\n"
                          % (n_pass, n_warn, n_fail, len(results),
