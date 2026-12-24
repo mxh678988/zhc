@@ -1,0 +1,4 @@
+﻿FROM qwen2.5-coder:3b-instruct-q4
+ADAPTER D:\DevEnv\zhc\方案\训练产物\lora_coder3b_v13
+PARAMETER temperature 0.2
+PARAMETER num_predict 1200

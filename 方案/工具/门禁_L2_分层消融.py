@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """第 2 级门禁分层消融（口径 L2-GAIN-1.7）。
 
 问题背景：原门禁把「A 组＝裸 SYNTAX_BRIEF 单次」与「B 组＝SYNTAX_BRIEF+完整 API 手册

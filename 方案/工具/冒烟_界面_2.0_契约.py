@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """界面层回归（stub 后端）：命令注册一致性、dock 折叠统一、快捷键、菜单/面板/帮助层、智能体 CHIPS。"""
 import json
 import os

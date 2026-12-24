@@ -103,3 +103,17 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 工作区入库口径补强（2026-12-24）
+# 第三方源码解压件与压缩包：可重下，不入库
+/方案/工具/llama_src/
+/方案/工具/llama.cpp-master.zip
+# 工具运行残渣与带时间戳探测副本
+/方案/工具/自检_out.txt
+/方案/工具/自检_err.txt
+/方案/工具/uia_keys_probe_20*.cs
+# 智能体运行期生成产物（示例输出与 ZHC 转 C 中间件）
+/示例/智能生成_*
+*.gen.c
+# 清单等文件的临时备份
+*.bak-*

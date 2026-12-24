@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """ZHC P3 · QLoRA 微调（纯 torch 训练循环，口径 P3-QLORA-1.1）
 
 替代 trl SFTTrainer：显存与速度可控，避免 trainer 将显存压满导致的降速。

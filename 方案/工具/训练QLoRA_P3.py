@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """ZHC P3 · QLoRA 微调（口径 P3-QLORA-1.0）
 
 基座: Qwen2.5-Coder-3B-Instruct（本地 D:\DevEnv\models\Qwen2.5-Coder-3B-Instruct）
