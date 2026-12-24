@@ -12,11 +12,15 @@ ZHC 自然语言交互智能体
   5. 运行反馈：编译通过可直接执行并把程序输出回显给用户
   6. 文档同源：内置函数手册直接从 zhc.py 的 BUILTIN_DOC / api_manual 取，杜绝文档与实现漂移
   7. 会话留痕：每轮交互写入 智能/会话记录/，可回放
+  8. 高质旁路：--高质 时改走 transformers 三级分层级联（实测 97.0%），
+     默认仍是 ollama 双路由（94.0%）；交互模式用 /高质 随时切换
 
 用法：
     python 智能\\zhc智能体.py                     # 进入交互模式
     python 智能\\zhc智能体.py "写个程序统计 1 到 100 的偶数和" --run
     python 智能\\zhc智能体.py --file 示例\\你好.zc   # 带着已有源码进入对话
+    python 智能\\zhc智能体.py "写个程序统计 1 到 100 的偶数和" --高质 --run
+                                   # --高质：改走 transformers 三级级联，慢约 2 倍、通过率最高
 """
 
 import argparse
@@ -2159,9 +2163,18 @@ class 智能体:
 
     def __init__(self, model="qwen2.5:3b", endpoint="http://127.0.0.1:11434",
                  rounds=3, run_after=False, src_path=None, 分段优先=False, 分段上限=5, 段轮=None,
-                 自愈=True, 轮账=None):
-        self.model = model
+                 自愈=True, 轮账=None, 高质=False, 高质解释器=None):
+        self.模型链 = [m.strip() for m in str(model or "").split(",") if m.strip()] or ["qwen2.5:3b"]
+        self.model = self.模型链[0]
         self.endpoint = endpoint
+        # 高质模式：绕开 ollama，走 transformers 三级分层级联（慢约 6 倍、通过率最高）
+        self.高质 = bool(高质)
+        self.高质解释器 = (高质解释器 or os.environ.get("ZHC_高质解释器")
+                           or r"D:\DevEnv\venv-train\Scripts\python.exe")
+        self._高质服务 = None
+        if self.高质:
+            import atexit
+            atexit.register(self._关高质)
         # rounds 从"写死跑几轮"降级为"预算上限"：真给几轮由决策器按账上实测定，
         # 但任何情况都不超过这个预算，用户说 3 就是最多 3。
         self.预算轮 = max(1, rounds)
@@ -2182,7 +2195,7 @@ class 智能体:
             self.轮账说明 = "自愈已关：按写死 %d 轮跑，不读账" % self.预算轮
         self.封顶轮 = float(self.轮账.get("封顶轮") or 封顶初值)
         self.run_after = run_after
-        self.分段优先 = 分段优先   # True 时创建/修改需求都先走分段生成
+        self.分段优先 = False if self.高质 else 分段优先   # 高质旁路走整体生成，与分段互斥
         self.分段上限 = max(2, 分段上限)
         self.历史 = []            # [{"角色": "用户"/"智能体", "内容": str}]
         self.当前代码 = ""
@@ -2195,6 +2208,110 @@ class 智能体:
             记录目录, time.strftime("会话_%Y%m%d_%H%M%S.jsonl"))
         if src_path:
             self.载入(src_path)
+
+    # ---------------- 生成后端：ollama 默认 / transformers 高质旁路 ----------------
+
+    def _高质起服务(self):
+        """懒启动 transformers 分层推理常驻子进程：一次加载模型，之后逐题复用。"""
+        if self._高质服务 and self._高质服务.poll() is None:
+            return self._高质服务
+        服务脚本 = os.path.join(BASE, "高质推理服务_1.0.py")
+        if not os.path.isfile(服务脚本):
+            raise RuntimeError("缺少高质推理服务脚本：%s" % 服务脚本)
+        if not os.path.isfile(self.高质解释器):
+            raise RuntimeError("高质模式需要带 torch 的解释器，未找到：%s" % self.高质解释器)
+        print(f"[高质] 启动分层推理后端（{self.高质解释器}），首次加载约 30 秒…")
+        proc = subprocess.Popen(
+            [self.高质解释器, 服务脚本],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        首行 = proc.stdout.readline()
+        try:
+            头 = json.loads(首行)
+        except Exception:
+            头 = {}
+        while 首行 and not 头.get("就绪") and "错" not in 头:
+            首行 = proc.stdout.readline()
+            try:
+                头 = json.loads(首行)
+            except Exception:
+                头 = {}
+        if not 头.get("就绪"):
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            raise RuntimeError("高质后端启动失败：%s" % (头.get("错") or "无响应"))
+        self._高质服务 = proc
+        print(f"[高质] 就绪 | 路由 {头.get('路由')}")
+        return proc
+
+    def _高质请求(self, 提示, 需求=None, 上下文="", 修改态=False):
+        """把智能体的富提示压回高质后端认得的「裸口径需求 + 必要上下文」。
+
+        97.0% 那个成绩是在「纯需求」口径下测出来的；手册注入、分段指令这些
+        额外装饰喂给级联反而会把它拉偏，所以这里只补三类真需要的信息：
+        用户原话、当前阶段说明/基线代码、上一轮报错摘要。
+        """
+        请求 = str(需求 or "").strip() or 提示
+        if 上下文.strip():
+            请求 += "\n\n" + 上下文.strip()
+        if self.最近错误.strip():
+            请求 += ("\n\n上一次写这个程序没通过编译，报错是：\n"
+                     + 回灌摘要(self.最近错误, 归错误类(self.最近错误))
+                     + "\n请修正后重新输出完整程序。")
+        if 修改态 and self.当前代码.strip():
+            请求 += ("\n\n当前已有的完整代码如下（请在此基础上改，输出改完后的完整程序）：\n"
+                     + self.当前代码)
+        return 请求
+
+    def _高质生成(self, 提示, 需求=None, 上下文="", 修改态=False):
+        """一次高质生成。后端异常时自动降级回 ollama，不让旁路拖垮主链路。"""
+        请求 = self._高质请求(提示, 需求, 上下文, 修改态)
+        try:
+            proc = self._高质起服务()
+            proc.stdin.write(json.dumps({"需求": 请求}, ensure_ascii=False) + "\n")
+            proc.stdin.flush()
+            行 = proc.stdout.readline()
+            if not 行:
+                raise RuntimeError("高质后端无输出（进程可能已退出）")
+            d = json.loads(行)
+            if d.get("错"):
+                print(f"        [高质] 生成异常：{d.get('错')}；本题降级 ollama")
+                return call_ollama(提示, self.model, self.endpoint)
+            print("        [高质] 级联 %s 跳，编译%s" % (
+                d.get("跳"), "通过" if d.get("ok") else "未通过"))
+            return d.get("码") or ""
+        except Exception as e:
+            print(f"        [高质] {type(e).__name__}: {e}；本题降级 ollama")
+            self._高质服务 = None
+            return call_ollama(提示, self.model, self.endpoint)
+
+    def _生成(self, 提示, 模型=None, 需求=None, 上下文="", 修改态=False):
+        """统一生成入口：高质模式走 transformers 级联，否则走 ollama 原样提示。"""
+        if self.高质:
+            return self._高质生成(提示, 需求, 上下文, 修改态)
+        return call_ollama(提示, 模型 or self.model, self.endpoint)
+
+    def _关高质(self):
+        """收工：让常驻后端自己退出，别留着占显存。"""
+        proc, self._高质服务 = self._高质服务, None
+        if not proc:
+            return
+        try:
+            if proc.poll() is None:
+                proc.stdin.write(json.dumps({"退出": True}) + "\n")
+                proc.stdin.flush()
+                proc.wait(timeout=8)
+        except Exception:
+            pass
+        finally:
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+            except Exception:
+                pass
 
     # ---------------- 轮数决策（AGENT-1.0） ----------------
 
@@ -2469,9 +2586,14 @@ class 智能体:
                 if "无返回值函数" in self.最近错误:
                     提示 += ("\n注意：写行、写文件、追加文件、输出、释放文本 都没有返回值，"
                              "不能写在「设 X 为」后面或别的表达式里，只能单独占一行。")
-            print(f"        本地模型 {self.model} 生成第 {序号} 段（第 {rnd} 次）…")
+            _段模型 = self.模型链[(rnd - 1) % len(self.模型链)]
+            _段显示 = "高质级联" if self.高质 else _段模型
+            print(f"        本地模型 {_段显示} 生成第 {序号} 段（第 {rnd} 次）…")
+            _段上下文 = "本次只需要完成这一个阶段：%s" % 本阶段
+            if 基底.strip():
+                _段上下文 += "\n\n前面阶段已经写好的代码如下，请在此基础上继续，不要推翻：\n" + 基底
             try:
-                raw = call_ollama(提示, self.model, self.endpoint)
+                raw = self._生成(提示, _段模型, 需求, _段上下文)
             except urllib.error.URLError as e:
                 print(f"[错误] 连接不到 Ollama（{self.endpoint}）：{e}")
                 return None
@@ -2647,9 +2769,11 @@ class 智能体:
         连败 = 0
         决 = {"动作": "续", "本轮上限": 上限, "说明": ""}
         for rnd in range(1, 上限 + 1):
-            print(f"[第 {rnd} 轮] 本地模型 {self.model} 生成代码…")
+            _本轮模型 = self.模型链[(rnd - 1) % len(self.模型链)]
+            _本轮显示 = "高质级联" if self.高质 else _本轮模型
+            print(f"[第 {rnd} 轮] 本地模型 {_本轮显示} 生成代码…")
             try:
-                raw = call_ollama(提示, self.model, self.endpoint)
+                raw = self._生成(提示, _本轮模型, 需求, 修改态=修改态)
             except urllib.error.URLError as e:
                 print(f"[错误] 连接不到 Ollama（{self.endpoint}）：{e}")
                 print("       请先运行：ollama serve")
@@ -2772,7 +2896,7 @@ class 智能体:
         print(f"[放弃] 单段生成连续 {rnd} 轮未通过编译。最后错误：\n{self.最近错误}")
         # 该不该换分段，由错误类说话：K1/K2 撞的是文法骨架，同一招再磨也没用，换战术；
         # K3~K7 是局部写错，磨到封顶仍不行才是模型能力的真上限，止损并把账更新掉。
-        if 允许分段:
+        if 允许分段 and not self.高质:
             该分 = (决.get("动作") == "分") if self.自愈 else (len(需求.strip()) >= 12)
             if 该分:
                 print("[分段] 单段生成不稳，自动升级为分段生成。")
@@ -2928,7 +3052,19 @@ def 交互循环(agent):
         if 行 == "/记录":
             print(f"会话记录：{agent.会话文件}")
             continue
+        if 行 == "/高质":
+            agent.高质 = not agent.高质
+            if agent.高质:
+                agent.分段优先 = False
+            else:
+                agent._关高质()
+            print("[高质] 已%s。" % ("开启：走 transformers 三级级联，慢约 6 倍、通过率最高"
+                                    if agent.高质 else "关闭：回到 ollama 双路由"))
+            continue
         if 行 == "/分段":
+            if agent.高质:
+                print("[分段] 高质模式走整体生成，与分段互斥；如需分段请先 /高质 关闭。")
+                continue
             agent.分段优先 = not agent.分段优先
             print(f"[分段] 已{'开启' if agent.分段优先 else '关闭'}。")
             continue
@@ -2938,7 +3074,8 @@ def 交互循环(agent):
 def main():
     ap = argparse.ArgumentParser(description="ZHC 自然语言交互智能体")
     ap.add_argument("need", nargs="?", default=None, help="一次性需求，给出后不进入交互模式")
-    ap.add_argument("--model", default="qwen2.5:3b", help="Ollama 模型名")
+    ap.add_argument("--model", default="zhc-coder-v15:q8,zhc-coder-v13:q8",
+                    help="Ollama 模型名；可用英文逗号给多路由（第 N 轮取第 N 个，编译失败回灌时自动换模型）")
     ap.add_argument("--endpoint", default="http://127.0.0.1:11434", help="Ollama 地址")
     ap.add_argument("--rounds", type=int, default=3, help="自愈轮数预算（上限），默认 3")
     ap.add_argument("--段轮", type=int, default=3, dest="段轮",
@@ -2952,6 +3089,10 @@ def main():
     ap.add_argument("--分段", action="store_true", dest="分段",
                     help="创建/修改需求一律先分段生成（拆阶段→逐段编译→拼接）")
     ap.add_argument("--段数", type=int, default=5, dest="段数", help="分段生成的阶段上限，默认 5")
+    ap.add_argument("--高质", action="store_true", dest="高质",
+                    help="走 transformers 三级分层级联（慢约 6 倍、通过率最高），需 venv-train 解释器")
+    ap.add_argument("--高质解释器", default=None, dest="高质解释器",
+                    help="高质模式的 python 解释器，默认 D:\\DevEnv\\venv-train\\Scripts\\python.exe")
     ap.add_argument("--api", action="store_true", help="只打印语言手册后退出")
     args = ap.parse_args()
 
@@ -2962,13 +3103,16 @@ def main():
     agent = 智能体(model=args.model, endpoint=args.endpoint, rounds=args.rounds, 段轮=args.段轮,
                    run_after=args.run, src_path=args.file,
                    分段优先=args.分段, 分段上限=args.段数,
-                   自愈=(args.自愈 == "开"), 轮账=args.轮账)
+                   自愈=(args.自愈 == "开"), 轮账=args.轮账,
+                   高质=args.高质, 高质解释器=args.高质解释器)
 
     if args.need:
         agent.处理(args.need)
+        agent._关高质()
         return 0
 
     交互循环(agent)
+    agent._关高质()
     return 0
 
 

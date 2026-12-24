@@ -168,12 +168,22 @@ def 受治理(rel):
     ③ temp\\ 下的会话中间产物 —— 冒烟解包副本、一次性生成脚本等临时件，
        既非源码层也不过门禁，随时可弃；其内容与源件是否一致由打包门禁与 C02 负责。
        此条为**域外定义补全**（中间产物目录本就不属治理域），不是规避用白名单：
-       它不针对任何具体文件名，且对治理域源码零影响——治理域内违规仍一律 FAIL。"""
+       它不针对任何具体文件名，且对治理域源码零影响——治理域内违规仍一律 FAIL。
+    ④ 第三方 vendored 源码树（方案\\工具\\llama_src\\ 上游 llama.cpp 全树、方案\\工具\\convert_hf_to_gguf.py
+       上游原样副本）—— 其内部 gguf / common / utils 互引是上游自身结构，非本项目层间契约；
+       治理域源码从不 import 这些模块，本类域外不放宽任何真实约束。"""
     if rel.startswith("推理/"):
         return rel.startswith("推理/GUI/")
     if rel.startswith("分发/"):
         return False
     if rel.startswith("temp/"):
+        return False
+    # ④ 第三方 vendored 源码树（上游 llama.cpp 全树 ＋ 其根级 convert_hf_to_gguf.py 原样副本）
+    #    内部模块互引（gguf / common / utils）是上游自身结构，不属本项目层间契约；
+    #    治理域源码从不 import 这些模块，排除后不放宽任何真实约束。
+    if rel.startswith("方案/工具/llama_src/"):
+        return False
+    if rel == "方案/工具/convert_hf_to_gguf.py":
         return False
     return True
 
