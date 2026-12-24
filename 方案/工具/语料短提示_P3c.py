@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """生成"精简 system"版 SFT 语料（口径 P3-CORPUS-1.1）
 
 动机：原语料 system 为 SYNTAX_BRIEF 全文（2038 字 ≈ 1400 token），

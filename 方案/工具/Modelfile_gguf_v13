@@ -1,0 +1,4 @@
+﻿FROM D:\DevEnv\zhc\方案\训练产物\merged_v13_f16.gguf
+PARAMETER temperature 0.2
+PARAMETER num_predict 1200
+PARAMETER repeat_penalty 1.15

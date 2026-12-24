@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """P3 语料 → SFT 训练集转换（口径 P3-SFT-1.0）
 
 输入: D:\DevEnv\zhc\方案\语料\corpus_P3c.jsonl（由 语料生成_P3.py 产出，全部通过内核前端全链路）

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """前端真链路验证：注入 __TAURI__ stub 把 invoke 转给本机（fs 用 Python 实现，bridge 调真实桥进程）。
 
 验证目标：1) 启动默认根目录落在工程内「示例」；2) 智能体把选中表格经桥上盘导出 xlsx。

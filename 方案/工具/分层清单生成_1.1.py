@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 ZHC 代码分层清单生成器 1.1
 输入: zhc.py
