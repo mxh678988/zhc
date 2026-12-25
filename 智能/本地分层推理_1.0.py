@@ -26,7 +26,10 @@ import os, sys, re, io, json, time, argparse, subprocess
 
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TORCH_CUDA_ALLOC_CONF", "max_split_size_mb:128")
+# 分配器策略（实测 2026-12-25 / RTX 3060，多批次）：expandable_segments 使模型加载
+# 38.6s→16.5~19.5s、prefill 5.55s→1.39~1.57s，decode 持平；旧值 max_split_size_mb:128
+# 会加剧小张量高频申请的碎片化，已弃用。
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 ZHC = r"D:\DevEnv\zhc"
 BASE = r"D:\DevEnv\models\Qwen2.5-Coder-3B-Instruct-fresh"
