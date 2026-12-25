@@ -17,8 +17,8 @@
 
 前置条件：
     Ollama 已注册带 SYSTEM(SYNTAX_BRIEF) + ChatML 模板 的模型：
-        zhc-coder-v13:chatml  （对应 adapter main）
-        zhc-coder-v15:chatml  （对应 adapter alt）
+        zhc-coder-v15:chatml  （adapter main，首跳，单跳 87.0%）
+        zhc-coder-v13:chatml  （adapter alt， 次跳，单跳 81.0%，补 v15 独败的 5 条）
     若模型缺失，先用 方案 侧的 Modelfile 重建（见 项4_GGUF后端可行性验证_39.45.md）。
 
 用法（编程）：
@@ -48,9 +48,13 @@ OLLAMA = os.environ.get("ZHC_OLLAMA", "http://127.0.0.1:11434")
 ROUTES = [("main", 42), ("alt", 42), ("main", 7), ("alt", 7), ("main", 13), ("alt", 13)]
 
 # adapter -> Ollama 模型名。可用环境变量覆盖，便于换权重而不改代码。
+# 选型定谳（2026-12-25，100 条同口径 GGUF 单跳）：v15 87.0% > v13 81.0%
+#   L1 36/40 vs 35/40、L2 40/45 vs 38/45、L3 11/15 vs 8/15；共同失败仅 8 条
+#   （16/18/22/45/76/77/97/99），互补性强（v15 独败 5 条 v13 全过，v13 独败 11 条 v15 全过）
+#   故首跳（main）取 v15 拿基础命中，次跳（alt）取 v13 补覆盖。
 MODELS = {
-    "main": os.environ.get("ZHC_GGUF_MAIN", "zhc-coder-v13:chatml"),
-    "alt": os.environ.get("ZHC_GGUF_ALT", "zhc-coder-v15:chatml"),
+    "main": os.environ.get("ZHC_GGUF_MAIN", "zhc-coder-v15:chatml"),
+    "alt": os.environ.get("ZHC_GGUF_ALT", "zhc-coder-v13:chatml"),
 }
 
 
