@@ -183,8 +183,22 @@ def rec(组, 项, ok, 说明, skipped=False):
     print("        %s" % 说明)
 
 
-def 跑(cmd, cwd=None, timeout=1800):
-    return subprocess.run(cmd, capture_output=True, cwd=cwd, timeout=timeout)
+def 跑(cmd, cwd=None, timeout=1800, env=None):
+    return subprocess.run(cmd, capture_output=True, cwd=cwd, timeout=timeout, env=env)
+
+
+def node环境(node):
+    """把定位到的 node 同时告知子进程：ZHC_NODE 显式指定 + PATH 前置。
+
+    门禁自己能找到 node 不代表 zhc.py 子进程能找到——内核 noos 宿主是按 PATH / ZHC_NODE
+    解析 node 的，两者不同步时 G2 会退化成「宿主import=-1、输出 0 字节」的假红。
+    """
+    if not node:
+        return None
+    环境 = dict(os.environ)
+    环境["ZHC_NODE"] = node
+    环境["PATH"] = os.path.dirname(node) + os.pathsep + 环境.get("PATH", "")
+    return 环境
 
 
 def 归一(b):
@@ -534,6 +548,11 @@ def 找_node():
                os.environ.get("LOCALAPPDATA")):
         if 根:
             候选.append(os.path.join(根, "nodejs", "node.exe"))
+    # 环境变量只指向系统盘，本机开发环境按「工具链装非系统盘」的既有口径落在 D 盘，
+    # 故补各盘 Program Files 探测，避免 node 未入 PATH 时 G2 被记为 SKIP 而失去覆盖。
+    for 盘 in ("C:", "D:", "E:", "F:"):
+        for 目录 in ("Program Files", "Program Files (x86)"):
+            候选.append(os.path.join(盘 + os.sep, 目录, "nodejs", "node.exe"))
     for p in 候选:
         if p and os.path.isfile(p):
             return p
@@ -646,9 +665,9 @@ def 跑G组():
     elif not node:
         rec("G", 项[1], False, "node 缺失（可设 ZHC_NODE），未执行", skipped=True)
     else:
-        x = 跑([sys.executable, ZHC, 纯算源, "--run"])
+        x = 跑([sys.executable, ZHC, 纯算源, "--run"], env=node环境(node))
         n = 跑([sys.executable, ZHC, 纯算源, "--target", "wasm32-unknown-unknown",
-                "-o", wasm, "--run"])
+                "-o", wasm, "--run"], env=node环境(node))
         取 = re.search(r"\{.*\}", 归一(n.stdout).decode("utf-8", "backslashreplace"), re.S)
         宿主输出, 宿主import = "", -1
         if 取:

@@ -31,7 +31,13 @@ import time
 
 根 = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ZHC = os.path.join(根, "zhc.py")
-基线 = os.path.join(根, "验证", "第5级", "工具", "zhc_映射前基线.py")
+# F 组基线（2026-12-27 受控演进，台账 R30）：契约 ZHC-LANG-1.9 新增 5 个内置，
+#   其 C 运行时必然进入每个程序的 --emit-c 输出，旧基线（1.8 前快照）已不可作零变化参照。
+#   取证：对同一新样本，旧基线 vs 现役 diff 仅「删除 1 行 ZHC_BRIDGE_HOME_BURN 烧入路径（已归一化）＋新增 150 行新内置运行时」，
+#   生成侧既有逻辑零改动。故基线推进为 1.9 逐字节快照；旧基线文件保留不动，供回溯。
+基线 = os.path.join(根, "验证", "第5级", "工具", "zhc_映射基线_1.9.py")
+if not os.path.isfile(基线):
+    基线 = os.path.join(根, "验证", "第5级", "工具", "zhc_映射前基线.py")
 证据目录 = os.path.join(根, "门禁证据", "第5级")
 报告路径 = os.path.join(证据目录, "门禁_P2_映射_报告.json")
 工作 = os.path.join(根, "temp", "p2_map_gate")

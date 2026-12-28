@@ -25,16 +25,49 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import re
 import subprocess
 import sys
 import time
 
+# ---------------------------------------------------------------- git 可执行件解析
+def _解析git():
+    """解析 git 可执行件：PATH 优先，其次探测各盘常见安装位置，全无则回落 "git"。
+
+    本脚本过半检查项靠 git 现取真值（C18 裸库分支、C20 行尾属性、C22 提交消息字节、
+    C23~C25 被跟踪清单与属性、C27 工作区在场、C28 本地引用、C30 钩子镜像）。原先直调
+    "git"，依赖调用方 shell 的 PATH：PATH 里没有 git 时，多数项只能降 WARN（判不了却不算
+    错，等于静默放行），而 C18 更会在 subprocess 层抛 FileNotFoundError 把整个自检打断。
+    这与 C20 起立下的「git 不可用记 WARN 不记 FAIL」不是一回事——那是环境缺失的降级口径，
+    不该被「PATH 没配对」这种本可规避的原因触发。故解析一次，全部调用点共用。
+
+    回落 "git" 而非 None：留在 PATH 里时行为与此前完全一致，不改既有可观测面。
+    """
+    p = shutil.which("git")
+    if p:
+        return p
+    候选 = []
+    for 盘 in ("C:", "D:", "E:", "F:"):
+        for 子 in (r"Program Files\Git\cmd\git.exe",
+                   r"Program Files\Git\bin\git.exe",
+                   r"Program Files (x86)\Git\cmd\git.exe",
+                   r"Git\cmd\git.exe"):
+            候选.append(盘 + "\\" + 子)
+    for c in 候选:
+        if os.path.isfile(c):
+            return c
+    return "git"
+
+
+GIT = _解析git()
+
+
 ZHC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .../output/zhc
 FZROOT = os.path.join(ZHC, "推理", "冻结")
-FZ = os.path.join(FZROOT, "ZHC-LANG-2.3")
+FZ = os.path.join(FZROOT, "ZHC-LANG-2.5")
 台账 = os.path.join(ZHC, "推理", "冻结", "清单.json")
-契约 = os.path.join(ZHC, "方案", "契约_1.8.json")
+契约 = os.path.join(ZHC, "方案", "契约_1.9.json")
 基线目录 = os.path.join(ZHC, "方案", "基线数据")
 
 # 允许的工程内源码级依赖（单向，且只此几条）
@@ -1972,9 +2005,15 @@ def c18():
         return
 
     def 取(*参数):
-        完成 = subprocess.run(["git", "--git-dir", 镜像] + list(参数),
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
-        return 完成.returncode, 完成.stdout
+        try:
+            完成 = subprocess.run([GIT, "--git-dir", 镜像] + list(参数),
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace")
+            return 完成.returncode, 完成.stdout
+        except OSError as 异:
+            # 已由 _解析git() 兜住常见情形；此处是最后一道：git 彻底不可用时不得把自检打断，
+            # 交由下面的「码 != 0」分支如实报告，而不是抛 FileNotFoundError 到顶层。
+            return 127, "%s: %s" % (type(异).__name__, 异)
 
     def 基准(名):
         命 = re.match(r"(39\.44\.\d+)", 名)
@@ -2291,7 +2330,7 @@ def c20():
     rels += ["方案/工具/架构自检.py"]
 
     try:
-        出 = subprocess.run(["git", "check-attr", "eol", "text", "--"] + rels,
+        出 = subprocess.run([GIT, "check-attr", "eol", "text", "--"] + rels,
                             cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=60)
         原 = 出.stdout.decode("utf-8", "ignore")
@@ -2548,7 +2587,7 @@ def c22():
 
     问题, 明细 = [], []
     try:
-        出 = subprocess.run(["git", "cat-file", "commit", "HEAD"], cwd=ZHC,
+        出 = subprocess.run([GIT, "cat-file", "commit", "HEAD"], cwd=ZHC,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
         if 出.returncode != 0:
             raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
@@ -2559,7 +2598,7 @@ def c22():
         return
 
     try:
-        短 = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ZHC,
+        短 = subprocess.run([GIT, "rev-parse", "--short", "HEAD"], cwd=ZHC,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=30).stdout.decode("ascii", "ignore").strip()
     except Exception:
@@ -2614,7 +2653,7 @@ def c23():
     清单路 = os.path.join(ZHC, "方案", "基线数据", "py编码_存量豁免.json")
 
     try:
-        出 = subprocess.run(["git", "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
+        出 = subprocess.run([GIT, "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=120)
         if 出.returncode != 0:
             raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
@@ -2711,7 +2750,7 @@ def c24():
     问题, 建议, 明细 = [], [], []
 
     try:
-        出 = subprocess.run(["git", "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
+        出 = subprocess.run([GIT, "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=120)
         if 出.returncode != 0:
             raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
@@ -2742,7 +2781,7 @@ def c24():
         return
 
     try:
-        出 = subprocess.run(["git", "check-attr", "text", "--stdin"], cwd=ZHC,
+        出 = subprocess.run([GIT, "check-attr", "text", "--stdin"], cwd=ZHC,
                             input="\n".join(含CR).encode("utf-8"),
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if 出.returncode != 0:
@@ -2810,7 +2849,7 @@ def c25():
     问题, 建议, 分歧, 明细 = [], [], [], []
 
     try:
-        出 = subprocess.run(["git", "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
+        出 = subprocess.run([GIT, "ls-files", "*.py"], cwd=ZHC, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=120)
         if 出.returncode != 0:
             raise OSError(出.stderr.decode("utf-8", "ignore")[:120])
@@ -2952,7 +2991,7 @@ def c26():
           or os.path.join(os.path.dirname(ZHC), os.path.basename(ZHC) + "-mirror.git"))
     未登 = []
     if os.path.isdir(镜像):
-        完成 = subprocess.run(["git", "--git-dir", 镜像, "for-each-ref",
+        完成 = subprocess.run([GIT, "--git-dir", 镜像, "for-each-ref",
                              "--format=%(refname:short) %(objectname)", "refs/heads/pre-squash"],
                             capture_output=True, text=True, encoding="utf-8", errors="replace")
         if 完成.returncode != 0:
@@ -3016,12 +3055,12 @@ def c27():
             "占缺失总量 ≥80% 时判「成批消失」并点名该子树、否则判「散落缺失」并照常 FAIL；"
             "只判在场不判字节（字节口径归 C24 / C25）；git 不可用记 WARN")
     try:
-        状 = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain"],
+        状 = subprocess.run([GIT, "-c", "core.quotepath=false", "status", "--porcelain"],
                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
         if 状.returncode != 0:
             raise OSError("git status EXIT=" + str(状.returncode) + "："
                           + 状.stderr.decode("utf-8", "ignore")[:160])
-        树 = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+        树 = subprocess.run([GIT, "ls-tree", "-r", "-z", "--name-only", "HEAD"],
                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
         if 树.returncode != 0:
             raise OSError("git ls-tree EXIT=" + str(树.returncode) + "："
@@ -3123,17 +3162,17 @@ def c28():
     主干名 = os.environ.get("ZHC_TRUNK", "main")
 
     def 取引(引用):
-        r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", 引用],
+        r = subprocess.run([GIT, "rev-parse", "--verify", "--quiet", 引用],
                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         return r.stdout.decode("utf-8", "ignore").strip() if r.returncode == 0 else ""
 
     def 取配(键):
-        r = subprocess.run(["git", "config", "--get", 键],
+        r = subprocess.run([GIT, "config", "--get", 键],
                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         return r.stdout.decode("utf-8", "ignore").strip() if r.returncode == 0 else ""
 
     def 是祖先(早, 晚):
-        r = subprocess.run(["git", "merge-base", "--is-ancestor", 早, 晚],
+        r = subprocess.run([GIT, "merge-base", "--is-ancestor", 早, 晚],
                            cwd=ZHC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         return r.returncode == 0
 
@@ -3710,7 +3749,7 @@ def c36():
             "陈旧值判 FAIL 并给显式 refspec 的 fetch 手径；有 loose 覆盖的值差异只记明细；远端不可达记 WARN 并明示未取证")
     问题, 降级, 事实 = [], [], []
     try:
-        r = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=ZHC,
+        r = subprocess.run([GIT, "rev-parse", "--git-dir"], cwd=ZHC,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if r.returncode != 0:
             记("C36", 条款, "WARN", "git 不可用，无法解析 git-dir",
@@ -3752,7 +3791,7 @@ def c36():
 
     for 远端 in sorted(分组):
         try:
-            r = subprocess.run(["git", "ls-remote", "--heads", 远端], cwd=ZHC,
+            r = subprocess.run([GIT, "ls-remote", "--heads", 远端], cwd=ZHC,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
         except Exception as e:
             降级.append(远端 + " 远端未取证（" + type(e).__name__ + "），本项对其跟踪引用不作判定")

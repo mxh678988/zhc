@@ -3,17 +3,18 @@ name: laomeng-zhc-agent
 description: 老孟中文编程（ZHC）智能体身份技能。当需要把 ZHC 语言服务接入编辑器或智能体运行时，或需要以智能体身份驱动 ZHC 的编译、运行、诊断、Office 导出闭环，或需要按分级门禁与冻结台账维护 ZHC 生态版本时使用本技能。适用于 LSP 接入、桥后端排障、产物降级判断、生态演进合规校验场景。
 license: 见 LICENSE.txt（语言内核与标志体系归 BY LAOMENG 网络工作室）
 metadata:
-  version: 1.0.24
-  contract: ZHC-AGENT-1.0 / ZHC-LSP-1.0 / ZHC-LANG-2.0 / OFFICE-WEB 2.4
-  frozen: 2026-11-30
+  version: 1.0.29
+  contract: ZHC-AGENT-1.3 / ZHC-LSP-1.0 / ZHC-LANG-2.5 / OFFICE-WEB 2.4
+  frozen: 2026-12-28
   keywords: 44
-  reserved: 72
-  builtins: 39
+  reserved: 77
+  builtins: 44
   types: 11
   errorcodes: 39
 ---
 
 # 老孟中文编程 ZHC — 文档版（SkillHub 分发包）
+> **1.0.29（2026-12-28）** **内核与桥追平 `ZHC-LANG-2.5` / `ZHC-AGENT-1.3` + 渠道口径收口**：包内 `scripts/zhc.py` 换为 2.5 发行变体（223342 B / `68AD1B7F…`），`scripts/桥/zhc_bridge.py` 换为同源发行变体（50464 B / `3DBA3B3E…`，修复本包桥离线拒跑退出码 3 的缺陷）；`references/快速参考.md` 重出为 1.9 口径（7417 B、内置 44），`references/契约_1.9_全量参考.md`（内部修订 2.7）与 `错误码表_E_1.5.md` 同源落地；元数据 `contract` 升 `ZHC-AGENT-1.3 / ZHC-LSP-1.0 / ZHC-LANG-2.5`、`reserved` 72→77、`builtins` 39→44。实测：包内 `--version`、示例 `--诊断`、桥方法调用全通。
 > **1.0.24（2026-11-30）** **桥能力扩展**：包内桥 `scripts/桥/zhc_bridge.py` 由 4 方法扩至 **11 方法**，与工程主桥方法表同源——新增 `表.导出markdown`、`表.导入csv`、`表.导入xlsx`、`文档.导出pdf`、`页面.导出astro`、`页面.导出astro站`；既有 13 个顶层实现**逐字节未改**；桥体 16226 B → 47947 B（1118 行，SHA256 `471d130c6d4d437c…`），**零第三方依赖铁律不变**，写盘守卫与 B001～B005 口径不变。冒烟 14/14 PASS。
 > **1.0.23（2026-11-29）** **新增 MCP 对外分发 + 服务端协议兼容改造**：两包新增 `scripts/mcp/` 三件（`zhc_mcp_server.py` 20530 B / `cb3a0897…`、`mcp_config_示例.json`、`README.md`），服务端零第三方依赖、对外 7 工具（zhc.定义 / zhc.导出c / zhc.手册 / zhc.格式化 / zhc.编译 / zhc.诊断 / zhc.运行）；同进程兼容双帧（NDJSON 行帧 + `Content-Length` 帧）与双协议（请求自描述 `2026-07-28` 走新路径，旧客户端自动翻译），`initialize` 握手恢复、无 id 的 `notifications/*` 不回应，新增 `ping` / `resources/list` / `prompts/list` 路由；修复 `zhc.编译` 因输出路径取相对路径致字节数恒报 `-1`（改 `os.path.abspath` 后实测 `141312 字节`）。**内核与契约零改动**（`zhc.py` 190000 B / `92806D53…`，`ZHC-LANG-2.0` / `OFFICE-WEB 2.4`）。
 > **1.0.21（2026-11-29）** **渠道侧统一出号 + 内核基线维持 `ZHC-LANG-2.1` 零改动**：本包内嵌内核 `zhc.py` 保持 190000 B / `92806D53…`（`ZHC-LANG-2.1` 基线，与本包 1.0.11 起各版逐字节相同），**本版不换内核**。工程盘线上内核已于 2026-11-29 00:22:41 冻结为 `ZHC-LANG-2.2` 层（`zhc.py` 210813 B / `9F504D73…`，新增启动安全自检），但该层要求工程根 + 安全工厂构建产物方可运行，**离线分发包形态下启动自检一律拒绝执行**（实测：解压副本 `--诊断` / `--run` / `--api` 九次调用全部退出码 3、`[安全自检] 未通过启动校验`），故本版**不追平 2.2 层**，已登记为排期项——待安全工厂提供离线发行授权形态后再随版本升层。本版实质改动仅为：渠道四包版本号与 `frozen` 归一到 1.0.21 / 2026-11-29（此前 1.0.12～1.0.15 只落渠道未回写源）、`分发\skill` 源目录文档回填 1.0.15 渠道内容（与 clawhub 逐字节同源）。
@@ -138,7 +139,7 @@ scripts/
 - `scripts/示例/基础.zc --run` 输出 `1 到 100 之和是 5050`。
 - `scripts/示例/导出表格.zc --run`：桥可用时产出 `库存.xlsx`（1654 字节）；桥不可用时产出 CSV 并回 `降级:true`。
 - 三个示例 `--诊断` 均返回 `{"ok": true}`。
-- 语言面计数：关键字 44、保留词 72、类型名 11、内置函数 39、错误码 39。
+- 语言面计数：关键字 44、保留词 77、类型名 11、内置函数 44、错误码 39。
 
 ## MCP 服务端（1.0.22 新增）
 

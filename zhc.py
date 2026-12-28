@@ -15,7 +15,7 @@ zhc —— 纯中文编程语言编译器（三目标：x86-64 原生可执行�
     python zhc.py 源码.zc --run           # 编译并运行
     python zhc.py 源码.zc --emit-c        # 只输出中间 C 代码
 
-版本：ZHC-LANG 2.2（语言契约 1.8）
+版本：ZHC-LANG 2.5（语言契约 1.9）
 著作：BY LAOMENG 网络工作室（孟祥辉）
 声明：版权与制作信息统一由 --关于 输出，源码与注释不另行标注。
 """
@@ -37,8 +37,8 @@ import tempfile
 
 # 产品身份：全部对外声明集中在此，其余位置不重复标注
 ZHC_产品名 = "zhc 纯中文编程语言编译器"
-ZHC_版本 = "2.2"
-ZHC_契约版 = "1.8"
+ZHC_版本 = "2.5"
+ZHC_契约版 = "1.9"
 ZHC_著作权 = "BY LAOMENG 网络工作室（孟祥辉）"
 ZHC_联系 = "mxh6789@live.cn"
 
@@ -297,6 +297,21 @@ def Mxh_K1_kw_tail_ok(s, pos, n):
     return False
 
 
+def Mxh_K1_call_shape(s, pos, n):
+    """R20 调用形态仲裁：判断内置函数名是否处于调用形态。
+
+    内置函数名（CALL_ONLY_KW）只在后面紧跟左括号时才是调用：
+      「进程编号()」  -> 调用形态，按关键字切分；
+      「进程编号文本」/「变量进程编号」 -> 只是更长标识符的一段，必须整体作标识符，
+        否则会被切成 内置名 + 类型词（E011 变量名与内置函数同名）或拆成两个词（E204）。
+    跳过空白是为了容忍「函数名 (实参)」这类书写。
+    """
+    k = pos
+    while k < n and s[k] in " \t":
+        k += 1
+    return k < n and s[k] == "("
+
+
 class Mxh_K1_Token:
     """词法单元。line 为 1 基行号，col 为 1 基列号（按 Unicode 码点计，制表符算 1 列）。"""
 
@@ -541,6 +556,9 @@ class Mxh_K1_Lexer:
                     # 词边界检查：关键字后面若还黏着标识符字符，说明这是更长的标识符，
                     # 不能按关键字切分。例：「当前」≠「当」+「前」，「文本A」≠「文本」+「A」。
                     j = self.i + len(kw)
+                    # R20：内置函数名只有处于调用形态才按关键字切分，见 CALL_ONLY_KW 注释。
+                    if kw in CALL_ONLY_KW and not Mxh_K1_call_shape(s, j, n):
+                        break
                     if j < n and Mxh_K1_is_word_char(s[j]):
                         # 前瞻仲裁（R19）：结构型关键字后面紧跟内容本来合法
                         # （「为列表」=「为」+「列表」），只在"切掉它之后仍能切出关键字"时接受，
@@ -732,6 +750,30 @@ def _bi_file_exists(args):
     return f"zhc_file_exists((const char*)({args[0][0]}))", "bool"
 
 
+def _bi_line_count(args):
+    return f"zhc_line_count((const char*)({args[0][0]}))", "int"
+
+
+def _bi_read_line(args):
+    return ("zhc_read_line((const char*)(%s),(int64_t)(%s))"
+            % (args[0][0], _as_i64(args, 1))), "str"
+
+
+def _bi_char_at(args):
+    return ("zhc_char_at((const char*)(%s),(int64_t)(%s))"
+            % (args[0][0], _as_i64(args, 1))), "str"
+
+
+def _bi_seg_count(args):
+    return ("zhc_seg_count((const char*)(%s),(const char*)(%s))"
+            % (args[0][0], _text_arg(args, 1))), "int"
+
+
+def _bi_seg_at(args):
+    return ("zhc_seg_at((const char*)(%s),(const char*)(%s),(int64_t)(%s))"
+            % (args[0][0], _text_arg(args, 1), _as_i64(args, 2))), "str"
+
+
 def _bi_argc(args):
     return "zhc_argc_n", "int"
 
@@ -867,6 +909,12 @@ BUILTINS = {
     "写行": (2, 2, _bi_write_line),
     "文件大小": (1, 1, _bi_file_size),
     "文件存在": (1, 1, _bi_file_exists),
+    "文件行数": (1, 1, _bi_line_count),
+    "读文件行": (2, 2, _bi_read_line),
+    # ---- 文本按位／按段取用（ZHC-LANG-1.9）：纯文本运算，noos 目标同样可用
+    "取字符": (2, 2, _bi_char_at),
+    "切分段数": (2, 2, _bi_seg_count),
+    "切分段": (3, 3, _bi_seg_at),
     "参数个数": (0, 0, _bi_argc),
     "取参数": (1, 1, _bi_arg),
     "释放文本": (1, 1, _bi_free_text),
@@ -892,6 +940,7 @@ BUILTINS = {
 # 的静默失败，故在编译期按 E314 拒绝。清单与「文件 I/O」六件套严格一致。
 _NOOS_禁用内置 = frozenset({
     "读文件", "写文件", "追加文件", "写行", "文件大小", "文件存在",
+    "文件行数", "读文件行",
 })
 
 
@@ -919,6 +968,11 @@ BUILTIN_DOC = {
     "写行": ("写行(路径, 内容) -> 整数", "在文件末尾追加一行（自动补换行符），返回字节数，失败返回 -1；逐行写文件首选"),
     "文件大小": ("文件大小(路径) -> 整数", "文件字节数，失败返回 -1"),
     "文件存在": ("文件存在(路径) -> 逻辑", "文件存在返回 真"),
+    "文件行数": ("文件行数(路径) -> 整数", "文件总行数，末行无换行也算一行；文件不存在或为空返回 0"),
+    "读文件行": ("读文件行(路径, 行号) -> 文本", "取第 N 行（自 0 起，不含行尾换行），越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
+    "取字符": ("取字符(文本, 序号) -> 文本", "取第 N 个字符（自 0 起，按字符不按字节，中文算 1 个），越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
+    "切分段数": ("切分段数(文本, 分隔符) -> 整数", "按分隔符切分后的段数；分隔符为空文本时按字符计（每字符一段）"),
+    "切分段": ("切分段(文本, 分隔符, 序号) -> 文本", "取第 N 段（自 0 起），分隔符为空文本时取第 N 个字符，越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
     "参数个数": ("参数个数() -> 整数", "命令行参数个数，含程序名"),
     "取参数": ("取参数(序号) -> 文本", "取第 N 个命令行参数（自 0 起），越界返回空文本"),
     "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 申请的内存，其他文本不可释放"),
@@ -1169,6 +1223,11 @@ NAME_KW = frozenset(
 # 注：内置函数名（BUILTINS）刻意不入 NAME_KW。内置名后紧跟 "(" 时必为调用，
 # 若并入前一标识符会把「变量名+函数名」连写（如 位量转文本(...)）解析成单个标识符，
 # 使原本可编译的程序退化为 E302 未定义函数调用——R19 首版曾因此造成 v1s 83_42 回归。
+# R20：内置名中不在 NAME_KW 的部分构成 CALL_ONLY_KW——它们只能以调用形态出现，
+# 其后不跟左括号时一律视为更长标识符的一段。R19 只做了右侧黏连的 tail_ok 仲裁，
+# 漏了两种情况：①「进程编号文本」（内置名 + 类型词，尾巴恰能切出关键字 → 误切，E011）；
+# ②「变量进程编号」（内置名贴在标识符尾部 → 误拆成两个词，E204）。
+CALL_ONLY_KW = frozenset(set(BUILTINS) - set(NAME_KW))
 
 
 # 允许在实参位置直接写类型词的 (内置函数名, 参数下标)，下标 0 基。
@@ -1775,6 +1834,155 @@ static int zhc_write_file(const char* path, const char* s, int append) {
 static int zhc_file_exists(const char* path) {
     DWORD a = GetFileAttributesA(path);
     return (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) ? 1 : 0;
+}
+
+/* 行数：按换行计数，末行无换行也算一行；文件不存在或为空返回 0 */
+static int64_t zhc_line_count(const char* path) {
+    const char* t;
+    size_t i, len;
+    int64_t n = 0;
+    if (!path) return 0;
+    t = zhc_read_file(path);
+    if (!t) return 0;
+    len = strlen(t);
+    for (i = 0; i < len; i++) if (t[i] == '\n') n++;
+    if (len > 0 && t[len - 1] != '\n') n++;
+    free((void*)t);
+    return n;
+}
+
+/* 取第 N 行（自 0 起），去掉行尾回车；越界返回空文本。返回值下次调用会被覆盖，不需 释放文本 */
+static char zhc_linebuf[65536];
+static const char* zhc_read_line(const char* path, int64_t idx) {
+    const char* t;
+    size_t i = 0, j, len, k;
+    int64_t cur = 0;
+    zhc_linebuf[0] = 0;
+    if (!path || idx < 0) return zhc_linebuf;
+    t = zhc_read_file(path);
+    if (!t) return zhc_linebuf;
+    len = strlen(t);
+    while (i < len) {
+        j = i;
+        while (j < len && t[j] != '\n') j++;
+        if (cur == idx) {
+            k = j - i;
+            if (k > sizeof zhc_linebuf - 1) k = sizeof zhc_linebuf - 1;
+            memcpy(zhc_linebuf, t + i, k);
+            zhc_linebuf[k] = 0;
+            if (k > 0 && zhc_linebuf[k - 1] == '\r') zhc_linebuf[k - 1] = 0;
+            free((void*)t);
+            return zhc_linebuf;
+        }
+        cur++;
+        i = (j < len) ? j + 1 : len;
+    }
+    free((void*)t);
+    return zhc_linebuf;
+}
+
+/* 取第 N 个字符（按 UTF-8 字符计，自 0 起）；越界返回空文本。返回值下次调用会被覆盖，不需 释放文本。
+   本组三个函数刻意不使用 memcpy／memcmp：noos 目标的 mini-libc 只提供 strlen／malloc／free。 */
+static char zhc_charbuf[8];
+static size_t zhc_utf8_step(const char* s, size_t i, size_t len) {
+    unsigned char c = (unsigned char)s[i];
+    size_t step;
+    if (c < 0x80) step = 1;
+    else if ((c & 0xE0) == 0xC0) step = 2;
+    else if ((c & 0xF0) == 0xE0) step = 3;
+    else if ((c & 0xF8) == 0xF0) step = 4;
+    else step = 1;
+    if (i + step > len) step = len - i;
+    return step;
+}
+static const char* zhc_char_at(const char* s, int64_t idx) {
+    size_t i = 0, len, step, k;
+    int64_t cur = 0;
+    zhc_charbuf[0] = 0;
+    if (!s || idx < 0) return zhc_charbuf;
+    len = strlen(s);
+    while (i < len) {
+        step = zhc_utf8_step(s, i, len);
+        if (cur == idx) {
+            for (k = 0; k < step; k++) zhc_charbuf[k] = s[i + k];
+            zhc_charbuf[step] = 0;
+            return zhc_charbuf;
+        }
+        cur++;
+        i += step;
+    }
+    return zhc_charbuf;
+}
+
+/* 按分隔符切分的段数；分隔符为空文本时按字符计（每字符一段），空文本按字符切返回 0、按分隔符切返回 1 */
+static int64_t zhc_seg_count(const char* s, const char* sep) {
+    size_t i = 0, len, sl;
+    int64_t n = 1;
+    if (!s) return 0;
+    len = strlen(s);
+    if (!sep || !*sep) {
+        n = 0;
+        while (i < len) { i += zhc_utf8_step(s, i, len); n++; }
+        return n;
+    }
+    sl = strlen(sep);
+    while (1) {
+        size_t j = i, m = 0, hit = 0;
+        while (j + sl <= len) {
+            hit = 1;
+            for (m = 0; m < sl; m++) if (s[j + m] != sep[m]) { hit = 0; break; }
+            if (hit) break;
+            j++;
+        }
+        if (!hit) break;
+        n++;
+        i = j + sl;
+    }
+    return n;
+}
+
+/* 取第 N 段（自 0 起）；分隔符为空文本时按字符切（每字符一段），越界返回空文本。
+   超长段截到 zhc_segbuf 容量－1 字节。返回值下次调用会被覆盖，不需 释放文本。 */
+static char zhc_segbuf[16384];
+static const char* zhc_seg_at(const char* s, const char* sep, int64_t idx) {
+    size_t i = 0, len, sl, k, m, step;
+    int64_t cur = 0;
+    zhc_segbuf[0] = 0;
+    if (!s || idx < 0) return zhc_segbuf;
+    len = strlen(s);
+    if (!sep || !*sep) {
+        while (i < len) {
+            step = zhc_utf8_step(s, i, len);
+            if (cur == idx) {
+                for (k = 0; k < step; k++) zhc_segbuf[k] = s[i + k];
+                zhc_segbuf[step] = 0;
+                return zhc_segbuf;
+            }
+            cur++;
+            i += step;
+        }
+        return zhc_segbuf;
+    }
+    sl = strlen(sep);
+    while (1) {
+        size_t j = i, hit = 0;
+        while (j + sl <= len) {
+            hit = 1;
+            for (m = 0; m < sl; m++) if (s[j + m] != sep[m]) { hit = 0; break; }
+            if (hit) break;
+            j++;
+        }
+        if (cur == idx) {
+            k = (hit ? j : len) - i;
+            if (k > sizeof zhc_segbuf - 1) k = sizeof zhc_segbuf - 1;
+            for (m = 0; m < k; m++) zhc_segbuf[m] = s[i + m];
+            zhc_segbuf[k] = 0;
+            return zhc_segbuf;
+        }
+        if (!hit) return zhc_segbuf;
+        cur++;
+        i = j + sl;
+    }
 }
 
 /* 数值/逻辑 临时转文本：8 槽环形缓冲，专供 写文件 / 写行 这类即用即弃的场景，调用方不得保存指针 */
@@ -4944,10 +5152,10 @@ def main():
 
 # 安全/哨兵.py 的期望 sha256。改动哨兵必须同步此处，否则启动即拒跑。
 # 这是「哨兵自己被改写」的唯一发现点：哨兵锚不住自己的摘要，只能由外部锚。
-_哨兵摘要 = "33558B17256445A4B7313ACCAA8981D9772D759579278A914645BBEE31502363"
+_哨兵摘要 = "08542F27751707E1C16C35EAB323838F6E1C5FF36830C6163129C73F77013982"
 # 哨兵锚表 + 公钥锚的指纹。编译产物（.pyd / 单文件 exe）下无法比对 .py 摘要，
 # 此时本常量是「哨兵自己被改写」的唯一发现点，必须与本文件同批修订。
-_哨兵指纹 = "574F449D9AEEFEF65A572E14ACBDC88E613569605A8FF13B06003B48DDFAA0FD"
+_哨兵指纹 = "35E2C92DBDB96A49F8EC898187DE6EE3047FC16082D2AB5E7496075967F08780"
 
 
 def _安全自检入口():
