@@ -137,6 +137,30 @@ def 核同源(钩子路径):
         记("PASS", "钩子安装态", "%d 件与 githooks/ 逐字节同源" % 共)
 
 
+def 核工作区(git):
+    """跟踪文件被成批删除时（如整个目录被移入回收站），工作区已不是仓库状态，任何门禁结论都不可信。"""
+    rc, out = 跑([git, "status", "--porcelain", "--untracked-files=no"])
+    if rc != 0:
+        记("WARN", "工作区完整性", "git status 读取失败：%s" % out.strip()[:160])
+        return
+    删 = []
+    改 = 0
+    for 行 in out.splitlines():
+        if not 行.strip():
+            continue
+        状态 = 行[:2]
+        if "D" in 状态:
+            删.append(行[3:].strip())
+        elif "M" in 状态 or "A" in 状态 or "R" in 状态:
+            改 += 1
+    if 删:
+        样例 = "、".join(删[:3]) + ("…" if len(删) > 3 else "")
+        记("FAIL", "工作区完整性", "跟踪文件缺失 %d 件（如 %s）：疑为目录被移入回收站或检出被中断" % (len(删), 样例),
+           "git checkout -- . 从索引整件恢复；随后复跑本脚本")
+    else:
+        记("PASS", "工作区完整性", "跟踪文件零缺失%s" % ("，另有 %d 件未提交改动" % 改 if 改 else ""))
+
+
 def 核锁残留():
     锁们 = []
     for 目录, _, 文件们 in os.walk(os.path.join(根, ".git")):
@@ -192,6 +216,7 @@ def 主():
     核版本(git, 已定位)
     钩子路径 = 核钩子路径(git)
     核同源(钩子路径)
+    核工作区(git)
     核锁残留()
     核提交消息口径()
 

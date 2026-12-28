@@ -252,4 +252,34 @@ python -X utf8 方案\工具\核对门禁钩子.py     # 合并后复核钩子�
 `gh` 便携包路径为 `D:\DevEnv\gh-2.106.1\bin\gh.exe`，它启动子进程需要 PATH 里有 git，否则报
 `unable to find git executable in PATH`——调用时把 `D:\DevEnv\Git-2.47.1\cmd` 一并放进该子进程 PATH。
 
+### 工作区被成批移入回收站（2026-12-28 实测，处置手册）
+
+`gh pr merge --delete-branch` 之后紧接着一次 `git fetch` / 快进，本机出现过「整个 `方案/` 目录被移入
+回收站」的情况：`git status --porcelain` 瞬时报 **3091 条 `D`**，而 `git log` 一切正常、`git fsck` 也不报错。
+判别与恢复按序执行，**不要 rebase、不要重新 clone**：
+
+```powershell
+git status --porcelain --untracked-files=no   # 大批 D：跟踪文件已不在工作区
+git checkout -- .                             # 从索引整件恢复被删的跟踪文件（内容以 HEAD 为准）
+```
+
+未跟踪件（评测样本、日志、工具草稿）不在 git 里，只能从回收站取回。回收站条目用 Shell COM 定位原始路径：
+
+```powershell
+$shell = New-Object -ComObject Shell.Application
+$shell.Namespace(10).Items() | ForEach-Object {
+  $from = $_.ExtendedProperty('System.Recycle.DeletedFrom')
+  if ($from -like 'D:\DevEnv\zhc*') { $from + ' || ' + $_.Name + ' || ' + $_.Path }
+}
+```
+
+两类条目要分开处理：**单文件条目**（`$Rxxxxxx.md` 等）从容器路径逐件拷回；**目录条目**
+（`$Rxxxxxx` 无扩展名，实为一棵子树的快照）先 `robocopy` 或 `os.walk` 到暂存区，再按「目标不存在才拷、
+存在则哈希比对」回填，**绝不用整目录覆盖**——覆盖会把 `git checkout` 刚恢复的跟踪件换回旧字节。
+大体积目录（如 `方案/训练产物` 17.9 GB）不要先拷再删，直接 `Move-Item` 回原位。
+最后核对：`git status --porcelain`（tracked 应为空）、架构自检、`python -X utf8 方案\工具\核对门禁钩子.py`。
+
+> 该脚本已内置本条判据（「工作区完整性」项）：跟踪文件缺失即 FAIL 并给出 `git checkout -- .` 修法。
+> 纪律：任何 merge / 快进 / 检出之后，先看 `git status --porcelain` 有无成批 `D`，再谈其它结论。
+
 *（内容由AI生成，仅供参考）*
