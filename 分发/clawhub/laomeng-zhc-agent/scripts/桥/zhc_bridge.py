@@ -14,7 +14,7 @@ import os
 import sys
 import traceback
 
-版本 = "1.0"
+版本 = "1.2"
 协议版本 = "1.0"
 
 
@@ -88,6 +88,27 @@ def _单元文本(v):
     return str(v)
 
 
+def _列文本(v, 型):
+    """按列型出文本：整数列的 2 与浮点列的 2.0 不能再漂成两种写法，
+    否则「导出→导入→再导出」会差字节（实测 101 vs 103）。"""
+    if v is None:
+        return ""
+    if 型 == "浮点":
+        try:
+            return "%.15g" % float(v) if ("." in "%.15g" % float(v) or "e" in "%.15g" % float(v)) \
+                else "%.15g" % float(v) + ".0"
+        except (TypeError, ValueError):
+            return _单元文本(v)
+    if 型 == "整数":
+        try:
+            return str(int(v))
+        except (TypeError, ValueError):
+            return _单元文本(v)
+    if 型 == "逻辑":
+        return "true" if v in (True, "true", "真") else ("false" if v in (False, "false", "假") else _单元文本(v))
+    return _单元文本(v)
+
+
 # ---------------- 方法：表 ----------------
 def 表_导出csv(参数):
     解, e = _取表(参数)
@@ -106,7 +127,7 @@ def 表_导出csv(参数):
             w = csv.writer(f)
             w.writerow(列名)
             for r in 行:
-                w.writerow([_单元文本(v) for v in r])
+                w.writerow([_列文本(v, 类型[i] if i < len(类型) else None) for i, v in enumerate(r)])
     except OSError as ex:
         return err("B005", "写盘失败：%s" % ex)
     return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "字节": os.path.getsize(路径)})
@@ -130,6 +151,234 @@ def 表_导出xlsx(参数):
     except OSError as ex:
         return err("B005", "写盘失败：%s" % ex)
     return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "字节": os.path.getsize(路径)})
+
+
+def 表_导出markdown(参数):
+    """markdown 表格文本：给 路径 就落地，不给只回文本（契约 3.1）。
+    单元格里的竖线转义成 \\|，否则 markdown 表格会被撑破。"""
+    解, e = _取表(参数)
+    if e:
+        return e
+    列名, 类型, 行 = 解
+
+    def 格(v):
+        return _单元文本(v).replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+    行们 = ["| " + " | ".join(格(n) for n in 列名) + " |",
+            "| " + " | ".join("---" for _ in 列名) + " |"]
+    for r in 行:
+        行们.append("| " + " | ".join(格(v) for v in r) + " |")
+    文本 = "\n".join(行们) + "\n"
+    路径 = 参数.get("路径")
+    if not 路径:
+        return ok({"markdown": 文本, "行数": len(行), "列数": len(列名), "字节": len(文本.encode("utf-8"))})
+    路径, e = _取路径(参数, ".md")
+    if e:
+        return e
+    e = _查可写(路径)
+    if e:
+        return e
+    try:
+        io.open(路径, "w", encoding="utf-8", newline="\n").write(文本)
+    except OSError as ex:
+        return err("B005", "写盘失败：%s" % ex)
+    return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "字节": os.path.getsize(路径)})
+
+
+# ---------------- 反向读取：外部文件 → 表 IR ----------------
+def _推类型(v):
+    """单值类型推断，口径与 ZHC 的 整数/浮点/逻辑/文本 四型对齐。"""
+    s = (v or "").strip()
+    if s == "":
+        return None
+    if s in ("true", "false", "真", "假"):
+        return "逻辑"
+    try:
+        int(s)
+        return "整数"
+    except ValueError:
+        pass
+    try:
+        float(s)
+        return "浮点"
+    except ValueError:
+        return "文本"
+
+
+def _归列型(型们):
+    """整列合并推断：全空按文本；整数+小数→浮点；与非数值混→文本。"""
+    有效 = [t for t in 型们 if t]
+    if not 有效:
+        return "文本"
+    if all(t == "整数" for t in 有效):
+        return "整数"
+    if all(t in ("整数", "浮点") for t in 有效):
+        return "浮点"
+    if all(t == "逻辑" for t in 有效):
+        return "逻辑"
+    return "文本"
+
+
+def _按型转(s, 型):
+    if s is None:
+        return None
+    s = str(s)
+    if 型 == "整数":
+        return int(s)
+    if 型 == "浮点":
+        return float(s)
+    if 型 == "逻辑":
+        return s.strip() in ("true", "真")
+    return s
+
+
+def _成表(表头, 数据行):
+    """原料二维文本 → 合法表 IR（列型按整列归并，单元格按列型回转）。"""
+    列数 = len(表头)
+    行们 = []
+    for r in 数据行:
+        r = list(r) + [""] * (列数 - len(r))
+        行们.append(r[:列数])
+    类型 = []
+    for i in range(列数):
+        类型.append(_归列型([_推类型(r[i]) for r in 行们]))
+    列 = [{"名": str(表头[i]), "类型": 类型[i]} for i in range(列数)]
+    规范化 = []
+    for r in 行们:
+        行 = []
+        for i in range(列数):
+            行.append(None if str(r[i]).strip() == "" else _按型转(r[i], 类型[i]))
+        规范化.append(行)
+    return {"类型": "表", "列": 列, "行": 规范化}
+
+
+def _读文本(路径, 编码=None):
+    """编码候选序：显式指定 → utf-8-sig → gbk（Excel 中文另存的 CSV 多为 gbk）。"""
+    候选 = [编码] if 编码 else []
+    候选 += ["utf-8-sig", "gbk"]
+    最后 = None
+    for enc in 候选:
+        if not enc:
+            continue
+        try:
+            return io.open(路径, "r", encoding=enc, newline="").read(), enc, None
+        except UnicodeDecodeError as ex:
+            最后 = ex
+        except OSError as ex:
+            return None, None, err("B005", "读取失败：%s" % ex)
+    return None, None, err("B004", "参数校验失败：编码无法识别（%s）" % 最后)
+
+
+def _像markdown表格(文本):
+    """CSV 读取不设防的后果是「成功返回一张单列表」——数据全错却无报错。
+    这里只拦最典型的 markdown 表格（含 | 且次行是 --- 分隔行），不改正常 CSV 行为。"""
+    行们 = [x for x in 文本.splitlines() if x.strip()][:2]
+    if len(行们) < 2 or "|" not in 行们[0]:
+        return False
+    单元 = [c.strip() for c in 行们[1].strip().strip("|").split("|")]
+    return bool(单元) and all(c and set(c) <= set("-: ") for c in 单元)
+
+
+def 表_导入csv(参数):
+    """CSV → 表 IR。首行当列名，列型按整列推断，空单元格回 空。"""
+    路径 = 参数.get("路径")
+    if not 路径:
+        return err("B004", "参数校验失败：缺少 路径")
+    路径 = os.path.abspath(str(路径))
+    if not os.path.isfile(路径):
+        return err("B005", "读取失败：文件不存在（%s）" % 路径)
+    文本, 编码, e = _读文本(路径, 参数.get("编码"))
+    if e:
+        return e
+    if _像markdown表格(文本):
+        return err("B004", "参数校验失败（E405）：这是 markdown 表格，不是 CSV"
+                          "（表.导入csv 只吃真 CSV；markdown 读回请先转成 CSV）")
+    import csv
+    行们 = list(csv.reader(io.StringIO(文本)))
+    行们 = [r for r in 行们 if any(str(c).strip() for c in r)]
+    if not 行们:
+        return err("B004", "参数校验失败：CSV 无有效数据行")
+    表 = _成表(行们[0], 行们[1:])
+    return ok({"表": 表, "行数": len(表["行"]), "列数": len(表["列"]), "编码": 编码, "字节": os.path.getsize(路径)})
+
+
+def _xlsx单元格文本(c):
+    """取 <c> 的文本值：共享字符串 / 内联字符串 / 布尔 / 数值原样。"""
+    t = c.get("t") or ""
+    文本 = None
+    for 子 in c:
+        名 = 子.tag.split("}")[-1]
+        if 名 == "v":
+            文本 = 子.text if 子.text is not None else ""
+        elif 名 == "is":
+            文本 = "".join(x.text or "" for x in 子.iter() if x.tag.split("}")[-1] == "t")
+    if 文本 is None:
+        return ""
+    if t == "s":
+        try:
+            return _共享表()[int(文本)]
+        except (ValueError, IndexError):
+            return ""
+    if t == "b":
+        return "true" if 文本.strip() == "1" else "false"
+    return 文本
+
+
+_共享缓存 = {}
+
+
+def _共享表():
+    return _共享缓存.get("v") or []
+
+
+def 表_导入xlsx(参数):
+    """xlsx → 表 IR。只认 OOXML 最小集（共享字符串 + 数值 + 布尔），
+    复杂格式（公式结果、富文本分片）按纯文本读，不追求样式还原。"""
+    路径 = 参数.get("路径")
+    if not 路径:
+        return err("B004", "参数校验失败：缺少 路径")
+    路径 = os.path.abspath(str(路径))
+    if not os.path.isfile(路径):
+        return err("B005", "读取失败：文件不存在（%s）" % 路径)
+    import zipfile
+    import re
+    import xml.etree.ElementTree as ET
+    try:
+        z = zipfile.ZipFile(路径)
+    except (zipfile.BadZipFile, OSError) as ex:
+        return err("B004", "参数校验失败：不是合法 xlsx（%s）" % ex)
+    名单 = z.namelist()
+    if "xl/worksheets/sheet1.xml" not in 名单:
+        return err("B004", "参数校验失败：xlsx 内无 sheet1")
+    _共享缓存["v"] = []
+    if "xl/sharedStrings.xml" in 名单:
+        sst = ET.fromstring(z.read("xl/sharedStrings.xml"))
+        for si in sst:
+            _共享缓存["v"].append("".join(x.text or "" for x in si.iter()
+                                          if x.tag.split("}")[-1] == "t"))
+    sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    行们 = []
+    for row in sheet.iter():
+        if row.tag.split("}")[-1] != "row":
+            continue
+        单元 = {}
+        for c in row:
+            if c.tag.split("}")[-1] != "c":
+                continue
+            ref = c.get("r") or ""
+            m = re.match(r"([A-Z]+)", ref)
+            if not m:
+                continue
+            号 = 0
+            for ch in m.group(1):
+                号 = 号 * 26 + (ord(ch) - 64)
+            单元[号 - 1] = _xlsx单元格文本(c)
+        行们.append([单元.get(i, "") for i in range(max(单元) + 1)] if 单元 else [])
+    行们 = [r for r in 行们 if any(str(x).strip() for x in r)]
+    if not 行们:
+        return err("B004", "参数校验失败：xlsx 无有效数据行")
+    表 = _成表(行们[0], 行们[1:])
+    return ok({"表": 表, "行数": len(表["行"]), "列数": len(表["列"]), "字节": os.path.getsize(路径)})
 
 
 def _列号(idx):
@@ -283,351 +532,6 @@ def _写docx(路径, 标题, 段落, 列名, 行):
         z.writestr("word/document.xml", doc)
 
 
-# ---------------- 方法：页面 ----------------
-def 页面_导出html(参数):
-    """响应式静态页：只用流体排版，不写像素断点，导出物不含 script。"""
-    解, e = _取表(参数)
-    if e:
-        return e
-    列名, 类型, 行 = 解
-    路径, e = _取路径(参数, ".html")
-    if e:
-        return e
-    e = _查可写(路径)
-    if e:
-        return e
-    标题 = str(参数.get("标题") or "ZHC 数据页")
-    esc = lambda s: (str(s).replace("&", "&amp;").replace("<", "&lt;")
-                     .replace(">", "&gt;").replace('"', "&quot;"))
-    头 = "".join("<th>%s</th>" % esc(n) for n in 列名)
-    体 = []
-    for r in 行:
-        体.append("<tr>" + "".join("<td>%s</td>" % esc(_单元文本(v)) for v in r) + "</tr>")
-    html = """<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s</title>
-<style>
-:root{--fg:#1c1c1e;--bg:#fff;--line:#d8d8dc;--head:#f4f4f6}
-*{box-sizing:border-box}
-body{margin:0;padding:clamp(1rem,3vw,2.5rem);font:clamp(0.95rem,1.6vw,1.05rem)/1.6 system-ui,"Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}
-h1{font-size:clamp(1.4rem,3.2vw,2.1rem);margin:0 0 1rem}
-.wrap{overflow-x:auto}
-table{border-collapse:collapse;width:100%%;min-width:min(100%%,32rem)}
-th,td{border:1px solid var(--line);padding:clamp(.4rem,1vw,.7rem);text-align:left}
-th{background:var(--head);font-weight:600;position:sticky;top:0}
-tbody tr:nth-child(even){background:#fafafb}
-</style>
-</head>
-<body>
-<h1>%s</h1>
-<div class="wrap">
-<table>
-<thead><tr>%s</tr></thead>
-<tbody>%s</tbody>
-</table>
-</div>
-</body>
-</html>
-""" % (esc(标题), esc(标题), 头, "".join(体))
-    try:
-        io.open(路径, "w", encoding="utf-8", newline="\n").write(html)
-    except OSError as ex:
-        return err("B005", "写盘失败：%s" % ex)
-    return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "字节": os.path.getsize(路径)})
-
-
-def 桥_版本(参数):
-    return ok({"协议": 协议版本, "实现": "python", "Python": sys.version.split()[0],
-                   "第三方依赖": 0, "产物格式": sorted({m + "." + f for (m, f) in 方法表})})
-
-
-
-# ================ 与工程主桥同源的扩展能力（BRIDGE-1.0 对齐段） ================
-# 本段从工程主桥逐字抽取，仅覆盖 表.导出markdown / 表.导入csv / 表.导入xlsx /
-# 文档.导出pdf / 页面.导出astro / 页面.导出astro站 及其私有辅助，不改动上方既有实现。
-
-_共享缓存 = {}
-
-页面组件白名单 = {
-    "区块": {"类", "子"},
-    "网格": {"最小列宽", "列间距", "子"},
-    "标题": {"级别", "文本"},
-    "文本": {"文本"},
-    "表格": {"表", "标题"},
-    "图片": {"地址", "替代", "宽高比"},
-    "按钮": {"文本", "链接", "样式"},
-    "列表": {"项", "有序"},
-    "分隔": set(),
-}
-
-页面预设 = {
-    # 宽=None 表示不限宽（桌面自适应）；宽=数字表示锁定视口宽（竖屏短视频/海报）
-    # 幅/题 三元组口径：[最小 rem, 中间 cqi 系数, 最大 rem]；中间项用容器查询单位，
-    # 字号才真正随容器宽度插值（写死 rem 的 clamp 中间值等于固定字号，不是弹性）。
-    "横屏默认": {"宽": None, "幅": (0.95, 3.2, 1.15), "题": (1.50, 6.5, 2.40), "间距": "1.25rem"},
-    "竖屏720x1280": {"宽": 720, "幅": (0.95, 4.6, 1.30), "题": (1.60, 9.0, 2.80), "间距": "1.5rem"},
-}
-
-_页样式 = """
-:root{--fg:#1c1c1e;--bg:#fff;--muted:#6b6b70;--line:#d9d9de;--head:#f4f4f6;--accent:#2563eb;--gap:1.25rem;--vp:100%}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;padding:clamp(1rem,3cqi,2.5rem);max-inline-size:min(100%,var(--vp));margin-inline:auto;
-     font-size:clamp(var(--fs-min),var(--fs-opt),var(--fs-max));line-height:1.65;
-     color:var(--fg);background:var(--bg);font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
-h1,h2,h3,h4{margin:0 0 .75rem;line-height:1.25;font-weight:650}
-h1{font-size:clamp(var(--h-min),var(--h-opt),var(--h-max))}
-h2{font-size:clamp(calc(var(--h-min)*.82),calc(var(--h-opt)*.72),calc(var(--h-max)*.8))}
-h3,h4{font-size:clamp(calc(var(--h-min)*.9),var(--fs-opt),var(--h-max))}
-p{margin:0 0 .9rem}
-.blk{container-type:inline-size;display:block;margin-block-end:var(--gap)}
-.grid{display:grid;gap:var(--gap);container-type:inline-size;
-      grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--mincol,18rem)),1fr))}
-.grid>*{min-width:0}
-.scroll{overflow-x:auto;container-type:inline-size}
-table{border-collapse:collapse;width:100%}
-caption{text-align:left;color:var(--muted);padding-block-end:.4rem}
-th,td{border:1px solid var(--line);padding:clamp(.35rem,1.2cqi,.65rem);text-align:left;word-break:break-word}
-th{background:var(--head);font-weight:600;position:sticky;top:0}
-tbody tr:nth-child(even){background:#fafafb}
-img{display:block;border-radius:.5rem}
-ul,ol{margin:0 0 .9rem;padding-inline-start:1.4rem}
-li{margin-block-end:.35rem}
-hr{border:0;border-top:1px solid var(--line);margin-block:var(--gap)}
-.btn{display:inline-block;padding:.55rem 1.1rem;border-radius:.5rem;text-decoration:none;
-     border:1px solid var(--accent);color:var(--accent);margin-inline-end:.6rem}
-.btn.主{background:var(--accent);color:#fff}
-"""
-
-Astro锁版本 = "5.18.2"
-
-_astro配置 = """import { defineConfig } from 'astro/config';
-
-// 本文件由 ZHC 桥生成：静态输出、零 JS 注入，产物为纯 HTML + 内联样式。
-// Astro 小版本已锁进契约，升级需走变更单，不要就地改这里。
-export default defineConfig({
-  output: 'static',
-  build: { format: 'file' },
-  compressHTML: true,
-});
-"""
-
-def 表_导出markdown(参数):
-    """markdown 表格文本：给 路径 就落地，不给只回文本（契约 3.1）。
-    单元格里的竖线转义成 \\|，否则 markdown 表格会被撑破。"""
-    解, e = _取表(参数)
-    if e:
-        return e
-    列名, 类型, 行 = 解
-
-    def 格(v):
-        return _单元文本(v).replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
-
-    行们 = ["| " + " | ".join(格(n) for n in 列名) + " |",
-            "| " + " | ".join("---" for _ in 列名) + " |"]
-    for r in 行:
-        行们.append("| " + " | ".join(格(v) for v in r) + " |")
-    文本 = "\n".join(行们) + "\n"
-    路径 = 参数.get("路径")
-    if not 路径:
-        return ok({"markdown": 文本, "行数": len(行), "列数": len(列名), "字节": len(文本.encode("utf-8"))})
-    路径, e = _取路径(参数, ".md")
-    if e:
-        return e
-    e = _查可写(路径)
-    if e:
-        return e
-    try:
-        io.open(路径, "w", encoding="utf-8", newline="\n").write(文本)
-    except OSError as ex:
-        return err("B005", "写盘失败：%s" % ex)
-    return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "字节": os.path.getsize(路径)})
-
-def _推类型(v):
-    """单值类型推断，口径与 ZHC 的 整数/浮点/逻辑/文本 四型对齐。"""
-    s = (v or "").strip()
-    if s == "":
-        return None
-    if s in ("true", "false", "真", "假"):
-        return "逻辑"
-    try:
-        int(s)
-        return "整数"
-    except ValueError:
-        pass
-    try:
-        float(s)
-        return "浮点"
-    except ValueError:
-        return "文本"
-
-def _归列型(型们):
-    """整列合并推断：全空按文本；整数+小数→浮点；与非数值混→文本。"""
-    有效 = [t for t in 型们 if t]
-    if not 有效:
-        return "文本"
-    if all(t == "整数" for t in 有效):
-        return "整数"
-    if all(t in ("整数", "浮点") for t in 有效):
-        return "浮点"
-    if all(t == "逻辑" for t in 有效):
-        return "逻辑"
-    return "文本"
-
-def _按型转(s, 型):
-    if s is None:
-        return None
-    s = str(s)
-    if 型 == "整数":
-        return int(s)
-    if 型 == "浮点":
-        return float(s)
-    if 型 == "逻辑":
-        return s.strip() in ("true", "真")
-    return s
-
-def _成表(表头, 数据行):
-    """原料二维文本 → 合法表 IR（列型按整列归并，单元格按列型回转）。"""
-    列数 = len(表头)
-    行们 = []
-    for r in 数据行:
-        r = list(r) + [""] * (列数 - len(r))
-        行们.append(r[:列数])
-    类型 = []
-    for i in range(列数):
-        类型.append(_归列型([_推类型(r[i]) for r in 行们]))
-    列 = [{"名": str(表头[i]), "类型": 类型[i]} for i in range(列数)]
-    规范化 = []
-    for r in 行们:
-        行 = []
-        for i in range(列数):
-            行.append(None if str(r[i]).strip() == "" else _按型转(r[i], 类型[i]))
-        规范化.append(行)
-    return {"类型": "表", "列": 列, "行": 规范化}
-
-def _读文本(路径, 编码=None):
-    """编码候选序：显式指定 → utf-8-sig → gbk（Excel 中文另存的 CSV 多为 gbk）。"""
-    候选 = [编码] if 编码 else []
-    候选 += ["utf-8-sig", "gbk"]
-    最后 = None
-    for enc in 候选:
-        if not enc:
-            continue
-        try:
-            return io.open(路径, "r", encoding=enc, newline="").read(), enc, None
-        except UnicodeDecodeError as ex:
-            最后 = ex
-        except OSError as ex:
-            return None, None, err("B005", "读取失败：%s" % ex)
-    return None, None, err("B004", "参数校验失败：编码无法识别（%s）" % 最后)
-
-def _像markdown表格(文本):
-    """CSV 读取不设防的后果是「成功返回一张单列表」——数据全错却无报错。
-    这里只拦最典型的 markdown 表格（含 | 且次行是 --- 分隔行），不改正常 CSV 行为。"""
-    行们 = [x for x in 文本.splitlines() if x.strip()][:2]
-    if len(行们) < 2 or "|" not in 行们[0]:
-        return False
-    单元 = [c.strip() for c in 行们[1].strip().strip("|").split("|")]
-    return bool(单元) and all(c and set(c) <= set("-: ") for c in 单元)
-
-def 表_导入csv(参数):
-    """CSV → 表 IR。首行当列名，列型按整列推断，空单元格回 空。"""
-    路径 = 参数.get("路径")
-    if not 路径:
-        return err("B004", "参数校验失败：缺少 路径")
-    路径 = os.path.abspath(str(路径))
-    if not os.path.isfile(路径):
-        return err("B005", "读取失败：文件不存在（%s）" % 路径)
-    文本, 编码, e = _读文本(路径, 参数.get("编码"))
-    if e:
-        return e
-    if _像markdown表格(文本):
-        return err("B004", "参数校验失败（E405）：这是 markdown 表格，不是 CSV"
-                          "（表.导入csv 只吃真 CSV；markdown 读回请先转成 CSV）")
-    import csv
-    行们 = list(csv.reader(io.StringIO(文本)))
-    行们 = [r for r in 行们 if any(str(c).strip() for c in r)]
-    if not 行们:
-        return err("B004", "参数校验失败：CSV 无有效数据行")
-    表 = _成表(行们[0], 行们[1:])
-    return ok({"表": 表, "行数": len(表["行"]), "列数": len(表["列"]), "编码": 编码, "字节": os.path.getsize(路径)})
-
-def _xlsx单元格文本(c):
-    """取 <c> 的文本值：共享字符串 / 内联字符串 / 布尔 / 数值原样。"""
-    t = c.get("t") or ""
-    文本 = None
-    for 子 in c:
-        名 = 子.tag.split("}")[-1]
-        if 名 == "v":
-            文本 = 子.text if 子.text is not None else ""
-        elif 名 == "is":
-            文本 = "".join(x.text or "" for x in 子.iter() if x.tag.split("}")[-1] == "t")
-    if 文本 is None:
-        return ""
-    if t == "s":
-        try:
-            return _共享表()[int(文本)]
-        except (ValueError, IndexError):
-            return ""
-    if t == "b":
-        return "true" if 文本.strip() == "1" else "false"
-    return 文本
-
-def _共享表():
-    return _共享缓存.get("v") or []
-
-def 表_导入xlsx(参数):
-    """xlsx → 表 IR。只认 OOXML 最小集（共享字符串 + 数值 + 布尔），
-    复杂格式（公式结果、富文本分片）按纯文本读，不追求样式还原。"""
-    路径 = 参数.get("路径")
-    if not 路径:
-        return err("B004", "参数校验失败：缺少 路径")
-    路径 = os.path.abspath(str(路径))
-    if not os.path.isfile(路径):
-        return err("B005", "读取失败：文件不存在（%s）" % 路径)
-    import zipfile
-    import re
-    import xml.etree.ElementTree as ET
-    try:
-        z = zipfile.ZipFile(路径)
-    except (zipfile.BadZipFile, OSError) as ex:
-        return err("B004", "参数校验失败：不是合法 xlsx（%s）" % ex)
-    名单 = z.namelist()
-    if "xl/worksheets/sheet1.xml" not in 名单:
-        return err("B004", "参数校验失败：xlsx 内无 sheet1")
-    _共享缓存["v"] = []
-    if "xl/sharedStrings.xml" in 名单:
-        sst = ET.fromstring(z.read("xl/sharedStrings.xml"))
-        for si in sst:
-            _共享缓存["v"].append("".join(x.text or "" for x in si.iter()
-                                          if x.tag.split("}")[-1] == "t"))
-    sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
-    行们 = []
-    for row in sheet.iter():
-        if row.tag.split("}")[-1] != "row":
-            continue
-        单元 = {}
-        for c in row:
-            if c.tag.split("}")[-1] != "c":
-                continue
-            ref = c.get("r") or ""
-            m = re.match(r"([A-Z]+)", ref)
-            if not m:
-                continue
-            号 = 0
-            for ch in m.group(1):
-                号 = 号 * 26 + (ord(ch) - 64)
-            单元[号 - 1] = _xlsx单元格文本(c)
-        行们.append([单元.get(i, "") for i in range(max(单元) + 1)] if 单元 else [])
-    行们 = [r for r in 行们 if any(str(x).strip() for x in r)]
-    if not 行们:
-        return err("B004", "参数校验失败：xlsx 无有效数据行")
-    表 = _成表(行们[0], 行们[1:])
-    return ok({"表": 表, "行数": len(表["行"]), "列数": len(表["列"]), "字节": os.path.getsize(路径)})
-
 def 文档_导出pdf(参数):
     """pdf 零第三方依赖：Type0/CID 字体引用（STSong-Light + UniGB-UCS2-H），
     不嵌入字体文件，故产物体积与行数成正比、与字形库无关；中文显示依赖阅读器
@@ -652,12 +556,16 @@ def 文档_导出pdf(参数):
     return ok({"路径": 路径, "行数": len(行), "列数": len(列名), "页数": 页数,
                "字节": os.path.getsize(路径)})
 
+
+# ---------------- pdf 排版内核（纯标准库） ----------------
 def _pdf宽(ch):
     """STSong-Light 的 Adobe-GB1 宽度近似：ASCII 半角 500/1000 em，其余 1000。"""
     return 500.0 if ord(ch) < 128 else 1000.0
 
+
 def _pdf串宽(s, 字号):
     return sum(_pdf宽(c) for c in s) * 字号 / 1000.0
+
 
 def _pdfhex(s):
     """BMP 内走 UCS-2 直接映射；超出 BMP 的字符用 '?' 占位（GB1 无对应码位）。"""
@@ -666,6 +574,7 @@ def _pdfhex(s):
         o = ord(c)
         out.append("?" if o > 0xFFFF else c)
     return "".join(out).encode("utf-16-be").hex().upper()
+
 
 def _pdf折行(s, 最大宽, 字号):
     """按估算宽度贪心折行；空白作为断点，超长无空白串允许硬切。"""
@@ -685,6 +594,7 @@ def _pdf折行(s, 最大宽, 字号):
     if 当前:
         行们.append(当前)
     return 行们 or [""]
+
 
 def _pdf构建(标题, 段落, 列名, 行, 预设, 字号参数):
     横 = 预设 in ("A4横", "横屏", "横屏默认")
@@ -758,6 +668,7 @@ def _pdf构建(标题, 段落, 列名, 行, 预设, 字号参数):
         页们.append((宽, 高, ""))
     return _pdf封包(页们), len(页们)
 
+
 def _pdf封包(页们):
     对象 = {}
     对象[3] = (b"<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light "
@@ -811,12 +722,39 @@ def _pdf封包(页们):
              % (总数, xref位置)).encode("latin-1")
     return bytes(输出)
 
+
+
+# ---------------- 方法：页面（PAGE-1.0 IR） ----------------
+# 渲染三原语固定为：容器查询（container-type）+ 弹性字号（clamp）+ 自适应栅格
+# （auto-fit + minmax）。全篇禁 @media 宽度像素断点，产物不含 script。
+页面组件白名单 = {
+    "区块": {"类", "子"},
+    "网格": {"最小列宽", "列间距", "子"},
+    "标题": {"级别", "文本"},
+    "文本": {"文本"},
+    "表格": {"表", "标题"},
+    "图片": {"地址", "替代", "宽高比"},
+    "按钮": {"文本", "链接", "样式"},
+    "列表": {"项", "有序"},
+    "分隔": set(),
+}
+
+页面预设 = {
+    # 宽=None 表示不限宽（桌面自适应）；宽=数字表示锁定视口宽（竖屏短视频/海报）
+    # 幅/题 三元组口径：[最小 rem, 中间 cqi 系数, 最大 rem]；中间项用容器查询单位，
+    # 字号才真正随容器宽度插值（写死 rem 的 clamp 中间值等于固定字号，不是弹性）。
+    "横屏默认": {"宽": None, "幅": (0.95, 3.2, 1.15), "题": (1.50, 6.5, 2.40), "间距": "1.25rem"},
+    "竖屏720x1280": {"宽": 720, "幅": (0.95, 4.6, 1.30), "题": (1.60, 9.0, 2.80), "间距": "1.5rem"},
+}
+
+
 def _页查键(节点, 路径):
     """属性白名单：越界即拒，不做「忽略多余键」的宽容处理——
     宽容会让拼写错的属性静默失效，用户看到的产物与写的代码不一致。"""
     允许 = 页面组件白名单.get(节点.get("类型"), set())
     多余 = set(节点) - 允许 - {"类型"}
     return sorted(多余)
+
 
 def _页校验(节点, 路径="页面", 深度=0):
     """白名单校验：类型必须在册、属性不得越界、深度不超过 12 层。
@@ -862,9 +800,11 @@ def _页校验(节点, 路径="页面", 深度=0):
             return None, err("B004", "参数校验失败（E405）：标题 级别 只接受 1~4（%s）" % 路径)
     return 节点, None
 
+
 def _页转义(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;")
             .replace(">", "&gt;").replace('"', "&quot;"))
+
 
 def _页表格片段(列名, 行, 标题=None):
     头 = "".join("<th>%s</th>" % _页转义(n) for n in 列名)
@@ -874,6 +814,7 @@ def _页表格片段(列名, 行, 标题=None):
         图 = '<caption>%s</caption>' % _页转义(标题)
     return ('<div class="scroll"><table>%s<thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>'
             % (图, 头, "".join(体)))
+
 
 def _页渲染(节点):
     if isinstance(节点, list):
@@ -914,6 +855,39 @@ def _页渲染(节点):
         return "<hr>"
     return ""
 
+
+_页样式 = """
+:root{--fg:#1c1c1e;--bg:#fff;--muted:#6b6b70;--line:#d9d9de;--head:#f4f4f6;--accent:#2563eb;--gap:1.25rem;--vp:100%}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;padding:clamp(1rem,3cqi,2.5rem);max-inline-size:min(100%,var(--vp));margin-inline:auto;
+     font-size:clamp(var(--fs-min),var(--fs-opt),var(--fs-max));line-height:1.65;
+     color:var(--fg);background:var(--bg);font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
+h1,h2,h3,h4{margin:0 0 .75rem;line-height:1.25;font-weight:650}
+h1{font-size:clamp(var(--h-min),var(--h-opt),var(--h-max))}
+h2{font-size:clamp(calc(var(--h-min)*.82),calc(var(--h-opt)*.72),calc(var(--h-max)*.8))}
+h3,h4{font-size:clamp(calc(var(--h-min)*.9),var(--fs-opt),var(--h-max))}
+p{margin:0 0 .9rem}
+.blk{container-type:inline-size;display:block;margin-block-end:var(--gap)}
+.grid{display:grid;gap:var(--gap);container-type:inline-size;
+      grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--mincol,18rem)),1fr))}
+.grid>*{min-width:0}
+.scroll{overflow-x:auto;container-type:inline-size}
+table{border-collapse:collapse;width:100%}
+caption{text-align:left;color:var(--muted);padding-block-end:.4rem}
+th,td{border:1px solid var(--line);padding:clamp(.35rem,1.2cqi,.65rem);text-align:left;word-break:break-word}
+th{background:var(--head);font-weight:600;position:sticky;top:0}
+tbody tr:nth-child(even){background:#fafafb}
+img{display:block;border-radius:.5rem}
+ul,ol{margin:0 0 .9rem;padding-inline-start:1.4rem}
+li{margin-block-end:.35rem}
+hr{border:0;border-top:1px solid var(--line);margin-block:var(--gap)}
+.btn{display:inline-block;padding:.55rem 1.1rem;border-radius:.5rem;text-decoration:none;
+     border:1px solid var(--accent);color:var(--accent);margin-inline-end:.6rem}
+.btn.主{background:var(--accent);color:#fff}
+"""
+
+
 def _页令牌(页面):
     """设计令牌：IR 未给就用预设，给了就按 clamp(最小,优选,最大) 归一。"""
     预设 = 页面预设.get(str(页面.get("预设") or "横屏默认")) or 页面预设["横屏默认"]
@@ -927,11 +901,102 @@ def _页令牌(页面):
         题 = 预设["题"]
     return 预设, 幅, 题, 间
 
+
+def _页文档(页面, 组件):
+    预设, 幅, 题, 间 = _页令牌(页面)
+    标题 = _页转义(页面.get("标题") or "ZHC 页面")
+    宽 = 页面.get("宽") or 预设.get("宽")
+    变量 = ("--fs-min:%srem;--fs-opt:%scqi;--fs-max:%srem;"
+            "--h-min:%srem;--h-opt:%scqi;--h-max:%srem;--gap:%s;%s"
+            % (幅[0], 幅[1], 幅[2], 题[0], 题[1], 题[2], 间,
+               "--vp:%dpx" % 宽 if 宽 else "--vp:100%"))
+    宽度说明 = ("<meta name=\"viewport\" content=\"width=%d, initial-scale=1\">" % 宽) if 宽 else \
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    return """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+%s
+<title>%s</title>
+<style>%s
+:root{%s}
+</style>
+</head>
+<body>
+%s
+</body>
+</html>
+""" % (宽度说明, 标题, _页样式, 变量, _页渲染(组件))
+
+
+def 页面_导出html(参数):
+    """响应式静态页。两种入参：
+      ① 页面（PAGE-1.0 IR）：组件白名单驱动，越界报 E405；
+      ② 表（兼容模式）：退化为单表页，保持 4.0 前的调用口径不断。
+    两种模式的产物都不含 script、不写像素宽度断点。"""
+    路径, e = _取路径(参数, ".html")
+    if e:
+        return e
+    e = _查可写(路径)
+    if e:
+        return e
+    模式 = ""
+    if "页面" in 参数:
+        页面 = 参数.get("页面")
+        if not isinstance(页面, dict):
+            return err("B004", "参数校验失败（E405）：页面 必须是对象")
+        _, e = _页校验(页面.get("组件") or [], "组件")
+        if e:
+            return e
+        html = _页文档(页面, 页面.get("组件") or [])
+        模式 = "页面IR"
+        组件数 = _页数组件({"子": 页面.get("组件") or []})
+    elif 参数.get("表") is not None:
+        解, e = _取表(参数)
+        if e:
+            return e
+        列名, 类型, 行 = 解
+        标题 = 参数.get("标题") or "ZHC 数据页"
+        页面 = {"标题": 标题, "设计令牌": None, "预设": 参数.get("预设") or "横屏默认",
+                "组件": [{"类型": "标题", "级别": 1, "文本": 标题},
+                         {"类型": "表格", "表": 参数.get("表"), "标题": 参数.get("表格标题")}]}
+        html = _页文档(页面, 页面.get("组件") or [])
+        模式 = "表兼容"
+        组件数 = 2
+    else:
+        return err("B004", "参数校验失败：缺少 页面（或兼容模式的 表）")
+    try:
+        io.open(路径, "w", encoding="utf-8", newline="\n").write(html)
+    except OSError as ex:
+        return err("B005", "写盘失败：%s" % ex)
+    return ok({"路径": 路径, "模式": 模式, "组件数": 组件数,
+               "字节": os.path.getsize(路径)})
+
+
+# ---------------- 方法：页面 → Astro 源（4.2） ----------------
+# 定位：Astro 是 PAGE 的「站点落地形态」。ZHC 只产源文件，不跑 npm：
+# 桥不引入任何第三方 Python 依赖，Astro 工具链属用户侧可选构建环境，
+# 缺失也不影响 ZHC 主链路（与 DOC/PAGE 的「需后端」口径一致）。
+Astro锁版本 = "5.18.2"
+
+_astro配置 = """import { defineConfig } from 'astro/config';
+
+// 本文件由 ZHC 桥生成：静态输出、零 JS 注入，产物为纯 HTML + 内联样式。
+// Astro 小版本已锁进契约，升级需走变更单，不要就地改这里。
+export default defineConfig({
+  output: 'static',
+  build: { format: 'file' },
+  compressHTML: true,
+});
+"""
+
+
 def _astro字面量(值):
     """Astro frontmatter 段是 JS 源码：字面量必须按 JS 反引号规则转义。
     不能沿用 HTML 的 &quot; 口径，否则实体名会原样印到页面标题上。"""
     s = str(值)
     return s.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
+
 
 def _astro包名(名):
     """npm 包名只接受小写 ASCII 与 ._-：中文站名必须净化，否则 npm 直接拒绝装。"""
@@ -941,6 +1006,7 @@ def _astro包名(名):
         s = s.replace("--", "-")
     s = s.strip("-.")
     return (s or "zhc-site")[:60]
+
 
 def _页取入参(参数):
     """Astro 导出的入参解析：页面 IR 优先，表兼容模式兜底。
@@ -963,6 +1029,7 @@ def _页取入参(参数):
                          {"类型": "表格", "表": 参数.get("表"), "标题": 参数.get("表格标题")}]}
         return 页面, "表兼容", None
     return None, None, err("B004", "参数校验失败：缺少 页面（或兼容模式的 表）")
+
 
 def _astro文档(页面, 组件):
     预设, 幅, 题, 间 = _页令牌(页面)
@@ -988,6 +1055,7 @@ def _astro文档(页面, 组件):
             + 宽度说明 + "\n<title>{标题}</title>\n" + 样式 + "</head>\n<body>\n"
             + _页渲染(组件) + "\n</body>\n</html>\n")
 
+
 def 页面_导出astro(参数):
     """单页 Astro 源（.astro）。产物口径同 html 导出：无 script、无像素断点。"""
     路径, e = _取路径(参数, ".astro")
@@ -1007,6 +1075,7 @@ def 页面_导出astro(参数):
     return ok({"路径": 路径, "模式": 模式,
                "组件数": _页数组件({"子": 页面.get("组件") or []}),
                "字节": os.path.getsize(路径)})
+
 
 def 页面_导出astro站(参数):
     """最小可构建的 Astro 静态站：package.json + astro.config.mjs + src/pages/index.astro。
@@ -1048,12 +1117,22 @@ def 页面_导出astro站(参数):
     return ok({"目录": 目录, "模式": 模式, "文件": sorted(写), "文件数": len(写),
                "Astro版本": Astro锁版本, "字节": 总})
 
+
+
 def _页数组件(节点):
     if isinstance(节点, list):
         return sum(_页数组件(n) for n in 节点)
     if not isinstance(节点, dict):
         return 0
     return 1 + _页数组件(节点.get("子") or [])
+
+
+
+
+def 桥_版本(参数):
+    return ok({"协议": 协议版本, "实现": "python", "Python": sys.version.split()[0],
+                   "第三方依赖": 0, "产物格式": sorted({m + "." + f for (m, f) in 方法表})})
+
 
 # ---------------- 注册表 ----------------
 方法表 = {
@@ -1111,6 +1190,14 @@ def main():
         out.write((json.dumps(响应, ensure_ascii=False) + "\n").encode("utf-8"))
         out.flush()
     return 0
+
+
+# 安全/哨兵.py 的期望 sha256 与锚表指纹，与内核侧 zhc.py 同构、同批修订。
+# 桥也是独立入口：若桥不锚哨兵自身，攻击者改桥 + 改哨兵锚即可从桥这条路整体绕过。
+_哨兵摘要 = "08542F27751707E1C16C35EAB323838F6E1C5FF36830C6163129C73F77013982"
+_哨兵指纹 = "35E2C92DBDB96A49F8EC898187DE6EE3047FC16082D2AB5E7496075967F08780"
+
+
 
 
 if __name__ == "__main__":

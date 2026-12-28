@@ -100,9 +100,53 @@ class MCP:
 }
 
 
-def 跑(cmd, cwd, 超时=300):
+def 找_node目录():
+    """定位 Node.js 安装目录：ZHC_NODE 优先，其次 PATH，最后各盘 Program Files。
+
+    本机按「工具链装非系统盘」的既有口径把 Node 装在 D 盘且未入系统 PATH，
+    门禁不能因环境变量缺失就判红——此处自行探测，并把该目录前置注入子进程 PATH。
+    """
+    候选 = []
+    环境 = os.environ.get("ZHC_NODE")
+    if 环境:
+        候选.append(环境)
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=超时)
+        import shutil as _sh
+        候选.append(_sh.which("node") or "")
+    except (OSError, AttributeError):
+        pass
+    for 盘 in ("C:", "D:", "E:", "F:"):
+        for 目录 in ("Program Files", "Program Files (x86)"):
+            候选.append(os.path.join(盘 + os.sep, 目录, "nodejs", "node.exe"))
+    for p in 候选:
+        if p and os.path.isfile(p):
+            return os.path.dirname(p)
+    return None
+
+
+_NODE目录 = 找_node目录()
+
+
+def 子环境():
+    """子进程环境：node 目录前置到 PATH，保证 npm.cmd / npx.cmd 能拉起 node。"""
+    环境 = dict(os.environ)
+    if _NODE目录:
+        环境["PATH"] = _NODE目录 + os.pathsep + 环境.get("PATH", "")
+    return 环境
+
+
+def _命令(名):
+    """优先给完整路径：subprocess 不经 shell，裸 "npm.cmd" 依赖 PATH+PATHEXT 解析。"""
+    if _NODE目录:
+        全 = os.path.join(_NODE目录, 名 + ".cmd")
+        if os.path.isfile(全):
+            return 全
+    return 名 + ".cmd"
+
+
+def 跑(cmd, cwd, 超时=300, env=None):
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=超时, env=env)
     except subprocess.TimeoutExpired:
         return 124, "", "超时"
     except OSError as ex:
@@ -182,13 +226,13 @@ def astro组():
 
     # ---- 真构建：源文件长得对不算通过
     if not os.path.isdir(os.path.join(站目录, "node_modules")):
-        码, 出, 错 = 跑(["npm.cmd", "i", "--prefer-offline", "--registry=https://registry.npmmirror.com/"],
-                       站目录, 超时=600)
+        码, 出, 错 = 跑([_命令("npm"), "i", "--prefer-offline", "--registry=https://registry.npmmirror.com/"],
+                       站目录, 超时=600, env=子环境())
         记("A5.1 npm i 安装成功", 码 == 0, (错 or 出).strip().splitlines()[-1][:120] if (错 or 出) else "rc=%d" % 码)
     else:
         记("A5.1 npm i 安装成功", True, "node_modules 已存在，复用缓存")
 
-    码, 出, 错 = 跑(["npx.cmd", "astro", "build"], 站目录, 超时=600)
+    码, 出, 错 = 跑([_命令("npx"), "astro", "build"], 站目录, 超时=600, env=子环境())
     dist = os.path.join(站目录, "dist", "index.html")
     记("A5.2 astro build 成功", 码 == 0 and os.path.isfile(dist),
       ((错 or 出).strip().splitlines() or [""])[-1][:140])

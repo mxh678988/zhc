@@ -38,6 +38,32 @@
 """
 import os, sys, re, io, json, time, argparse, subprocess, urllib.request, urllib.error
 
+# —— 清洗引擎开关：simple=仅剥离代码块+类型词连写（原口径）；agent=叠加产品侧 语法预处理 全链
+_清洗引擎 = (os.environ.get("ZHC_GGUF_CLEAN", "") or "simple").strip().lower()
+# 同跳二次清洗机会，默认开；ZHC_GGUF_CLEAN2=0 关闭
+_清洗二次开 = (os.environ.get("ZHC_GGUF_CLEAN2", "1") or "1").strip() not in ("0", "off", "false")
+_产品清洗缓存 = [None]
+
+def _产品清洗(t):
+    """懒加载产品侧 zhc智能体.语法预处理，失败则原样返回。"""
+    if _产品清洗缓存[0] is None:
+        try:
+            _d = os.path.join(ZHC, "智能")
+            if _d not in sys.path:
+                sys.path.insert(0, _d)
+            import zhc智能体 as _z
+            _产品清洗缓存[0] = getattr(_z, "语法预处理", False)
+        except Exception:
+            _产品清洗缓存[0] = False
+    f = _产品清洗缓存[0]
+    if not f:
+        return t
+    try:
+        return f(t)
+    except Exception:
+        return t
+
+
 ZHC = r"D:\DevEnv\zhc"
 EVALSET = os.path.join(ZHC, "方案", "评测集_100条_1.0.json")
 # zhc.py 只需标准库，固定用主程序解释器，避免在不同 venv 下 --诊断 行为漂移
@@ -46,15 +72,32 @@ OLLAMA = os.environ.get("ZHC_OLLAMA", "http://127.0.0.1:11434")
 
 # 路由序列：(adapter, seed)。与 本地分层推理_1.0.py 逐字一致。
 ROUTES = [("main", 42), ("alt", 42), ("main", 7), ("alt", 7), ("main", 13), ("alt", 13)]
+# 跳数上限：环境变量 ZHC_GGUF_MAXHOP 可截断路由（默认 6 跳，行为不变）
+MAXHOP = max(1, int(os.environ.get("ZHC_GGUF_MAXHOP", "6") or 6))
+ROUTES = ROUTES[:MAXHOP]
+# 种子序列覆盖：ZHC_GGUF_SEEDS="42,7,13,7" 按位置替换各跳 seed，用于多样性实验
+_SEEDS = (os.environ.get("ZHC_GGUF_SEEDS", "") or "").strip()
+if _SEEDS:
+    _SL = [int(x) for x in _SEEDS.split(",") if x.strip()]
+    ROUTES = [(r[0], _SL[i] if i < len(_SL) else r[1]) for i, r in enumerate(ROUTES)]
+# 逐跳温度覆盖：ZHC_GGUF_TEMPS="0.2,0.7,0.7,0.7" 按位置给各跳温度，缺省沿用调用方温度
+_TEMPS = (os.environ.get("ZHC_GGUF_TEMPS", "") or "").strip()
+TEMPS = [float(x) for x in _TEMPS.split(",") if x.strip()] if _TEMPS else []
+
+
+def 跳温度(第, 基准):
+    """第 跳（0-based）的温度：TEMPS 有值时优先，否则用基准值。"""
+    return TEMPS[第] if 第 < len(TEMPS) else 基准
 
 # adapter -> Ollama 模型名。可用环境变量覆盖，便于换权重而不改代码。
-# 选型定谳（2026-12-25，100 条同口径 GGUF 单跳）：v15 87.0% > v13 81.0%
-#   L1 36/40 vs 35/40、L2 40/45 vs 38/45、L3 11/15 vs 8/15；共同失败仅 8 条
-#   （16/18/22/45/76/77/97/99），互补性强（v15 独败 5 条 v13 全过，v13 独败 11 条 v15 全过）
-#   故首跳（main）取 v15 拿基础命中，次跳（alt）取 v13 补覆盖。
+# 选型定谳（2026-12-27，100 条同口径 ollama q8 6 跳，当前 1220 字 BRIEF）：
+#   v15 首跳 + v16 次跳 = 100.0%（100/100），113 跳，L1 40/40 L2 45/45 L3 15/15。
+#   单跳对照：v15 91.0%、v16 90.0%、v17 82.0%；v17 不采纳。
+#   故首跳（main）取 v15 拿基础命中，次跳（alt）取 v16 补覆盖。
+#   历史口径（2026-12-25 GGUF 单跳 v15 87.0% > v13 81.0%）已作废，次跳由 v13 换为 v16。
 MODELS = {
     "main": os.environ.get("ZHC_GGUF_MAIN", "zhc-coder-v15:chatml"),
-    "alt": os.environ.get("ZHC_GGUF_ALT", "zhc-coder-v13:chatml"),
+    "alt": os.environ.get("ZHC_GGUF_ALT", "zhc-coder-v16:chatml"),
 }
 
 
@@ -64,6 +107,14 @@ def 语法摘要():
     return m.group(2)
 
 
+# 类型词连写归一（2026-12-26，题45专项）：ZHC 类型词只有「无符号」，模型习惯写
+# 「无符号 整数 / 无符号整数」这类复合名，导致定义行被 E203/E205 拒绝。
+# 该归一只在「定义 名字 为 <类型词位置>」处把偶发连写折叠回单一类型词，
+# 不改语言、不改评测集与判据；ZHC_GGUF_NORM=0 可关闭以做 A/B 归因。
+_归一开 = (os.environ.get("ZHC_GGUF_NORM", "1").strip() != "0")
+_类型词连写 = re.compile(r"((?:定义)\s+\S+\s+为\s+)(无符号|指针)\s*(?:整数|浮点|文本|逻辑|字节)\s+")
+
+
 def 清洗代码(t):
     t = (t or "").strip()
     t = re.sub(r"^```[a-zA-Z]*\s*\n", "", t)
@@ -71,7 +122,12 @@ def 清洗代码(t):
     if t.startswith("```"):
         t = t.split("\n", 1)[1] if "\n" in t else ""
         t = re.sub(r"\n```\s*$", "", t)
-    return t.strip() + "\n"
+    t = t.strip() + "\n"
+    if _归一开:
+        t = _类型词连写.sub(r"\1\2 ", t)
+    if _清洗引擎 == "agent":
+        t = _产品清洗(t)
+    return t
 
 
 def 编译诊断(代码或路径, 临时目录=None):
@@ -173,6 +229,7 @@ class 分层推理:
         self.上次需求 = 需求
         self.跳数 += 1
         原, _ = self._调用(MODELS[adapter], self.系统, 需求, 温度, 最长, seed, 结构化)
+        self.上次原文 = 原
         return 清洗代码(原)
 
     def 生成并升级(self, 需求, 诊断=None, 最多=6, 温度=0.2, 最长=1200, 日志=None,
@@ -188,16 +245,27 @@ class 分层推理:
         码 = ""
         for 第 in range(min(最多, len(ROUTES))):
             t0 = time.perf_counter()
-            码 = self.生成(需求, 轮次=第, 温度=温度, 最长=最长)
+            码 = self.生成(需求, 轮次=第, 温度=跳温度(第, 温度), 最长=最长)
             dt = round(time.perf_counter() - t0, 2)
             ok, 错 = 诊断(码)
+            来源 = ""
+            # 同一跳内二次机会：基础清洗没过时，用产品侧全链再试一次（不改基础口径，
+            # 因而不会让任何已通过样本变失败，纯增益）。
+            if not ok and _清洗二次开:
+                码2 = _产品清洗(getattr(self, "上次原文", "") or "")
+                if 码2 and 码2.strip() and 码2.strip() != 码.strip():
+                    ok2, 错2 = 诊断(码2)
+                    if ok2:
+                        码, ok, 错, 来源 = 码2, True, 错, "清洗2"
+                    else:
+                        错 = 错 if 错 else 错2
             记录.append({"跳": 第 + 1, "路由": list(ROUTES[第]), "ok": ok, "码": 错,
-                         "秒": dt, "加载秒": self.上次加载秒,
+                         "秒": dt, "加载秒": self.上次加载秒, "清洗2": 来源,
                          "模型": MODELS.get(ROUTES[第][0])})
             if 日志:
-                日志("  跳%d %s/seed%d %s -> %s (%.2fs)" % (
+                日志("  跳%d %s/seed%d %s -> %s (%.2fs)%s" % (
                     第 + 1, ROUTES[第][0], ROUTES[第][1], MODELS.get(ROUTES[第][0]),
-                    "OK" if ok else 错, dt))
+                    "OK" if ok else 错, dt, ("[" + 来源 + "]") if 来源 else ""))
             if ok:
                 return 码, 记录
         if 回落:

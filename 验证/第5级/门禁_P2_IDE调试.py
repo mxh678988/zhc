@@ -34,10 +34,32 @@ ROOT = r"D:\DevEnv\zhc"
 扩展脚本 = os.path.join(扩展目录, "src", "extension.js")
 随包适配器 = os.path.join(扩展目录, "zhc-dap", "zhc_dap.py")
 源适配器 = os.path.join(ROOT, "编辑器", "zhc-dap", "zhc_dap.py")
-VSIX = os.path.join(扩展目录, "zhc-chinese-language-0.2.9.vsix")
+VSIX = os.path.join(扩展目录, "zhc-chinese-language-0.2.10.vsix")
 证据目录 = os.path.join(ROOT, "门禁证据", "第5级")
 报告路径 = os.path.join(证据目录, "门禁_P2_IDE调试_报告.json")
-期望版本 = "0.2.9"
+期望版本 = "0.2.10"
+
+
+def 找_node():
+    """本机 node 未必在 PATH（实测 D:\\Program Files\\nodejs\\node.exe）。
+    与 4.2／4.5 同口径：显式探测后再调用，避免裸 "node" 抛 FileNotFoundError 中断整轮门禁。"""
+    env = os.environ.get("ZHC_NODE")
+    if env and os.path.isfile(env):
+        return env
+    import shutil as _sh
+    w = _sh.which("node")
+    if w:
+        return w
+    for drive in ("C:", "D:", "E:", "F:"):
+        for sub in (os.path.join("Program Files", "nodejs", "node.exe"),
+                    os.path.join("Program Files (x86)", "nodejs", "node.exe")):
+            cand = os.path.join(drive + os.sep, sub)
+            if os.path.isfile(cand):
+                return cand
+    return "node"
+
+
+NODE = 找_node()
 
 结果 = []
 
@@ -116,9 +138,13 @@ def 主流程():
         "设置项共 %d 个" % len(设置项))
 
     # ---------- D 扩展脚本
-    r = subprocess.run(["node", "--check", 扩展脚本], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    记("D", "node --check 通过", r.returncode == 0, (r.stderr or "").strip()[:160])
+    try:
+        r = subprocess.run([NODE, "--check", 扩展脚本], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        记("D", "node --check 通过", r.returncode == 0,
+           ((r.stderr or "").strip()[:160] or ("node=" + NODE)))
+    except OSError as e:
+        记("D", "node --check 通过", False, "node 不可用（%s）：%s" % (NODE, e))
     脚本 = io.open(扩展脚本, encoding="utf-8").read()
     记("D", "工厂已注册", 'registerDebugAdapterDescriptorFactory("zhc"' in 脚本,
         "解析函数 resolveDapAdapter=%s" % ("resolveDapAdapter" in 脚本))
