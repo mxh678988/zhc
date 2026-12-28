@@ -197,9 +197,20 @@ git 内存中的 ref 事务路径未触发 `safe_create_leading_directories` 所
 ```powershell
 git status --porcelain                                   # 不应出现 githooks/ 下的 D
 git checkout -- githooks/pre-commit githooks/pre-push    # 出现即恢复
-git config --get core.hooksPath                          # 应为 githooks
+git config --get core.hooksPath                          # 应为 .git/zhc-hooks（口径 v5，见下）
 git ls-remote origin refs/heads/main                     # 远端真值（唯一可信来源）
 git rev-parse --verify refs/remotes/origin/main          # 本地跟踪 ref，须与上一行一致
+```
+
+> 口径 v5（2026-12-28）：安装目录已迁到 **`.git/zhc-hooks`**（由 `githooks/install.ps1` 从 `githooks/`
+> 复制），不再直接指向工作区 `githooks`——工作区件在合并/检出时会被静默删掉，装进 `.git` 才不受影响。
+> 因此「`core.hooksPath` 读到 `githooks`」本身就是**过期安装**，须重跑 `install.ps1`；同时**装进去的
+> 副本要跟 `githooks/` 逐字节同源**，否则改完钩子没重装，门禁仍按旧版执行且毫无提示。
+> 这两项连同 git 版本、`.git` 锁残留、提交消息字节口径，已固化为只读核对脚本：
+
+```powershell
+python -X utf8 方案\工具\核对门禁钩子.py          # 0=通过 1=有 FAIL
+python -X utf8 方案\工具\核对门禁钩子.py --json   # 供其它脚本引用
 ```
 
 `git refsync` / `git refguard` 自 2026-12-08 起**默认不再安装**（换 git 2.47.1 后已无必要，
@@ -214,5 +225,31 @@ git rev-parse HEAD:githooks/pre-commit HEAD:githooks/pre-push
 
 想快速确认门禁是否真在跑：`git commit --allow-empty -m "tmp"`，有 `[pre-commit] ...` 输出即在位，
 随后 `git reset --hard <原 HEAD>` 回退（勿推送该空提交）。
+
+### 提交消息字节口径与 squash 合并后对齐（2026-12-28）
+
+2026-12-28 的 1.0.29 收口一次性撞了四道闸，全部记为纪律：
+
+| # | 闸 | 现象 | 纪律 |
+| --- | --- | --- | --- |
+| 1 | `check-git-version.sh` | 用 `D:\Program Files\Git\cmd\git.exe`（2.56.0.windows.2）提交被拒：该版本已知静默写 ref 缺陷 | 提交/推送一律显式用 `D:\DevEnv\Git-2.47.1\cmd\git.exe`，不依赖 PATH 解析顺序 |
+| 2 | `pre-commit` 架构自检 C23 | `PASS 35 / FAIL 1`，越界 2 处：`推理/冻结/ZHC-AGENT-1.2`、`推理/冻结/ZHC-AGENT-1.3` 下的 `zhc智能体.py` 带 BOM | 冻结快照是源件逐字节拷贝，**不能为过 C23 去改快照字节**；按「冻结件」口径登记进 `方案/基线数据/py编码_存量豁免.json`（本轮 45→47）并写明成因 |
+| 3 | `commit-msg` | 提交被拒：消息文件以 UTF-8 BOM 开头（`EF BB BF`），`git log` 首字符带 U+FEFF 会让按 subject 前缀匹配的发布脚本断链 | 消息文件必须**无 BOM、无 CR**：勿用 PowerShell `Out-File -Encoding utf8` / `Encoding::UTF8`（二者默认带 BOM），改用 `[System.IO.File]::WriteAllText(路径, 文本, [System.Text.UTF8Encoding]::new($false))` 或直接写 `\n` 文本；本次以 `write_file` 落盘一次通过 |
+| 4 | 远端分支保护 `GH006` | `main` 受保护，要求状态检查「架构自检（CI 可验证子集）」，`git push origin main` 被 remote 拒绝 | 单人仓库也走「推特性分支 → `gh pr create` → CI 在分支上跑绿 → `gh pr merge --squash --delete-branch`」 |
+
+`squash` 合并后本地与远端必然分叉（远端是一个 squash 提交，本地仍是 N 个原提交）。对齐前**先证树等**，
+再快进，不允许盲 `reset`：
+
+```powershell
+git fetch origin main
+git diff --stat <本地HEAD> origin/main     # 必须为空（零差异）
+git merge --ff-only origin/main             # 分叉时会失败，属预期
+git reset --hard origin/main                # 仅在零差异前提下使用
+git status --porcelain                      # tracked 应为空
+python -X utf8 方案\工具\核对门禁钩子.py     # 合并后复核钩子仍在位
+```
+
+`gh` 便携包路径为 `D:\DevEnv\gh-2.106.1\bin\gh.exe`，它启动子进程需要 PATH 里有 git，否则报
+`unable to find git executable in PATH`——调用时把 `D:\DevEnv\Git-2.47.1\cmd` 一并放进该子进程 PATH。
 
 *（内容由AI生成，仅供参考）*
