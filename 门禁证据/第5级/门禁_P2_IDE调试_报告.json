@@ -4,7 +4,7 @@
  "结论": "PASS",
  "通过": 32,
  "总数": 32,
- "耗时秒": 2.1,
+ "耗时秒": 8.4,
  "扩展目录": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode",
  "vsix": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode\\zhc-chinese-language-0.2.10.vsix",
  "期望版本": "0.2.10",
@@ -118,7 +118,7 @@
    "组": "D",
    "名称": "node --check 通过",
    "通过": true,
-   "说明": "node=D:\\Program Files\\nodejs\\node.EXE"
+   "说明": "node=D:\\Program Files\\nodejs\\node.exe"
   },
   {
    "组": "D",
