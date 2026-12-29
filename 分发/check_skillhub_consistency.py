@@ -34,26 +34,46 @@ SLUGS = ["laomeng-zhc", "laomeng-zhc-agent", "laomeng-zhc-kb", "laomeng-zhc-tuto
 # 本次实际校验的包集合（--pkgs 可收窄）；SLUGS 仍保留全量，供跨包引用判定使用
 ACTIVE = list(SLUGS)
 
-# 计数基线（语言面冻结口径）
-BASELINE = {"keywords": 44, "reserved": 72, "builtins": 39, "types": 11}
-ERRORCODES = 39
+# 计数基线（语言面冻结口径）——从最新 方案\契约_<族>.json 现算，禁止硬编码。
+# 由来（1.0.30，2026-12-29）：硬编码在契约扩容后必然静默滞后——1.0.29 期内置 39→44、保留词 72→77，
+# 本脚本仍按 72/39 判红，把「契约已扩、文档已跟上」误报成「文档与基线不符」，等于门禁自己造噪音，
+# 真正的不符反而被噪音淹没。改为现算后，契约一变门禁自动跟上，不需要改脚本。读不到契约即 fail-closed。
+def _契约真值():
+    import glob
+    def _键(路):
+        m = re.search(r"契约_(\d+)\.(\d+)\.json$", 路)
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    候选 = sorted(glob.glob(os.path.join(os.path.dirname(BASE), "方案", "契约_*.json")), key=_键)
+    if not 候选:
+        raise SystemExit("一致性门禁：找不到 方案\\契约_*.json，无法取得计数真值（fail-closed）")
+    路 = 候选[-1]
+    _d = json.load(open(路, encoding="utf-8"))
+    法 = _d.get("\u2460语法集", {})
+    内 = _d.get("\u2461内置函数表", {})
+    错 = _d.get("\u2462错误结构", {})
+    return ({"keywords": 法.get("纯关键字"), "reserved": 法.get("保留词总数"),
+             "builtins": 内.get("总数"), "types": len(法.get("类型映射") or {})},
+            len(错.get("已落地码位") or {}), os.path.basename(路))
+
+
+BASELINE, ERRORCODES, BASELINE_SRC = _契约真值()
 
 # 完整包必须具备的文件（A7：防止静默空壳）
 REQUIRED = {
     "laomeng-zhc": ["scripts/zhc.py", "scripts/桥/zhc_bridge.py", "scripts/run_noos.js",
-                    "scripts/示例/基础.zc", "references/契约_1.8_全量参考.md",
+                    "scripts/示例/基础.zc", "references/契约_1.9_全量参考.md", "references/契约_1.8_全量参考.md",
                     "references/错误码表_E_1.5.md", "SKILL.md", "README.md", "LICENSE.txt"],
     "laomeng-zhc-agent": ["scripts/zhc.py", "scripts/zhc_lsp.py", "scripts/桥/zhc_bridge.py",
                           "scripts/run_noos.js", "references/LSP协议.md",
-                          "references/契约_1.8_全量参考.md", "SKILL.md", "README.md", "LICENSE.txt"],
-    "laomeng-zhc-kb": ["references/契约_1.8_全量参考.md", "references/知识库导航.md",
+                          "references/契约_1.9_全量参考.md", "references/契约_1.8_全量参考.md", "SKILL.md", "README.md", "LICENSE.txt"],
+    "laomeng-zhc-kb": ["references/契约_1.9_全量参考.md", "references/契约_1.8_全量参考.md", "references/知识库导航.md",
                        "references/版本与冻结口径.md", "SKILL.md", "README.md", "LICENSE.txt"],
     "laomeng-zhc-tutorial": [f"samples/第0{i}课_" for i in range(1, 8)],
 }
 
 # reference 同源组：必须逐字节一致的文件
 SAME_SOURCE = ["references/快速参考.md", "references/错误码表_E_1.5.md",
-               "references/契约_1.8_全量参考.md", "references/桥报文协议.md"]
+               "references/契约_1.9_全量参考.md", "references/契约_1.8_全量参考.md", "references/桥报文协议.md"]
 
 # A12 文件类型白名单：每包允许出现的扩展名（按 2026-12-03 实际内容登记）。
 # 定位：A11 是「黑名单枚举」，只能拦住已列举的编译产物（.exe/.dll/.pdb…），
@@ -266,7 +286,8 @@ def check_pkg(slug):
         m38 = re.search(r"(?:码位|错误码|errorcodes)\s*(?:为|是|=|：)?\s*38\b", live)
         if m38:
             bad_cnt.append(f"{name} 正文仍把错误码位写成 38（命中 {m38.group(0)!r}）")
-    add(slug, "A3", "计数口径与基线一致", not bad_cnt, "; ".join(bad_cnt) if bad_cnt else "一致")
+    add(slug, "A3", "计数口径与基线一致", not bad_cnt,
+        "; ".join(bad_cnt) if bad_cnt else f"与 {BASELINE_SRC} 一致")
 
     # A4 「不含内核」类声明与实际相反
     claims = []
