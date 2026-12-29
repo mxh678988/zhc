@@ -1616,7 +1616,7 @@ def c16():
     （体积闸门挪到自检之后即失去 fail-fast 意义），一律 FAIL。
     """
     条款 = ("门禁脚本自身在位且语义完整：`core.hooksPath` 指向 `.git/zhc-hooks`（旧安装态 `githooks` 亦认）、`githooks/` 下九件齐备、`post-checkout` / `post-merge` 两件在场快照钩子真调 `方案/工具/工作区在场快照.py record` 且 fail-open（见 C29）、"
-            "`pre-commit` 三段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底）"
+            "`pre-commit` 四段（git 版本闸门 / 工作区完整性 / 敏感文件门禁含路径黑名单·密钥特征·结构兜底 / 误入库巡检）"
             "逐段在位、`pre-push` 七道防线（2-0 版本闸门 / 2-0b 完整性 / 2-1 架构自检 / 2-2 50MB 体积 / "
             "2-3 敏感扫描 / 2-4 留档分支 tip 版本标签 / 2-6 备份镜像 main 指针）逐道在位且顺序未倒置、`commit-msg` 调 `--check-msg` 且 fail-closed 分支齐备、"
             "放行标记串齐备、`check-worktree-integrity.sh` 的缺失判据（` D` 形态·status 读取·读取失败阻断·恢复提示·豁免开关）与 C27 同口径；说明.md 按节同源登记")
@@ -1696,6 +1696,10 @@ def c16():
         ("架构自检复验", r'python\s+-X\s+utf8\s+"\$root/方案/工具/架构自检\.py"'),
         ("放行标记", r"\[pre-commit\]\s*敏感文件门禁通过。"),
         ("提交放行标记", r"\[pre-commit\]\s*架构自检通过，放行提交。"),
+        # 2026-12-29 新增（R45）：误入库巡检前移到提交环节。此前 226 件被 .gitignore
+        # 明确排除却仍在索引里的件（示例产物 / 会话记录 / 台账备份 / 自检日志）两次都靠
+        # 人工翻查才发现——ignore 规则对已跟踪件不生效，git status 也不提示。
+        ("误入库巡检", r"检查误入库\.py"),
     )
     for 名, pat in 段检查:
         if not re.search(pat, 提交前):

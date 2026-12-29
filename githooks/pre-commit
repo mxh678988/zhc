@@ -84,4 +84,26 @@ if [ "$rc" -ne 0 ]; then
 fi
 
 echo "[pre-commit] 架构自检通过，放行提交。"
+
+# ── 误入库巡检（2026-12-29 加固）─────────────────────────────────
+# 背景：ignore 规则对「已跟踪件」不生效，git status 也不提示，于是历史上
+#   226 件被 .gitignore 明确排除却仍在索引里的件（示例产物 / 会话记录 /
+#   台账备份 / 自检日志）只能靠人工翻查发现，且两次都是事后清理。
+#   本段把 方案/工具/检查误入库.py 的判据（git check-ignore --no-index）
+#   前置到提交环节：`!` 开头的反忽略规则不算违规，取不到 git 记 rc=2。
+# 处置：git rm --cached <路径>（磁盘文件保留，由既有 ignore 规则接管）。
+mis=$(python -X utf8 "$root/方案/工具/检查误入库.py" 2>&1)
+mrc=$?
+
+if [ "$mrc" -ne 0 ]; then
+    echo "----------------------------------------------------------"
+    echo "$mis" | tail -n 20
+    echo "----------------------------------------------------------"
+    echo "[pre-commit] 误入库巡检未通过（EXIT=$mrc），本次提交被拒绝。"
+    echo "[pre-commit] 处置：git rm --cached <路径>（磁盘文件保留），并确认 .gitignore 覆盖；"
+    echo "[pre-commit]       新增的合法反忽略规则请以 ! 开头写在 .gitignore 内。"
+    exit 1
+fi
+
+echo "[pre-commit] 误入库巡检通过。"
 exit 0
