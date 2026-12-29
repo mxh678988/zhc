@@ -15,7 +15,7 @@ zhc —— 纯中文编程语言编译器（三目标：x86-64 原生可执行�
     python zhc.py 源码.zc --run           # 编译并运行
     python zhc.py 源码.zc --emit-c        # 只输出中间 C 代码
 
-版本：ZHC-LANG 2.6（语言契约 1.9）
+版本：ZHC-LANG 2.7（语言契约 1.9）
 著作：BY LAOMENG 网络工作室（孟祥辉）
 声明：版权与制作信息统一由 --关于 输出，源码与注释不另行标注。
 """
@@ -37,7 +37,7 @@ import tempfile
 
 # 产品身份：全部对外声明集中在此，其余位置不重复标注
 ZHC_产品名 = "zhc 纯中文编程语言编译器"
-ZHC_版本 = "2.6"
+ZHC_版本 = "2.7"
 ZHC_契约版 = "1.9"
 ZHC_著作权 = "BY LAOMENG 网络工作室（孟祥辉）"
 ZHC_联系 = "mxh6789@live.cn"
@@ -3438,6 +3438,12 @@ class Mxh_K0_Compiler:
         self.label_seq = 0
         self.cur_func = None
         self.cur_buf = self.lines
+        # 嵌套块层数：如果／当／循环／遍历 的块体各 +1，函数体与顶层保持 0。
+        # 前端把 定义 的变量记为函数级可见（这几类语句不开新作用域），而 C 的块作用域
+        # 比它窄，原位写 int64_t vN 会让「块内定义、块外使用」产出非法 C（C2065）。
+        # 故 块深度 > 0 时把声明提升到函数体顶部（带零值初值），原位只留赋值。
+        self.块深度 = 0
+        self._待提升 = []        # 本函数（或 main）内待提升到体首的 C 声明行
         # 源码映射表采集（P2）：emit 时按「当前记号行号」记账，只在内存记录，
         # 不向生成的 C 插入任何 #line，生成文本与未开映射时逐字节一致。
         self.映射原始 = []
@@ -3750,6 +3756,33 @@ class Mxh_K0_Compiler:
                           码="E206", 行=t.line, 列=t.col)
             self.parse_stmt()
 
+    def 块(self, stop):
+        """进入一层嵌套块体，退出时还原块深度。
+
+        前端把 定义 的变量记为函数级可见（如果／当／循环／遍历 不开新作用域），
+        而 C 的块作用域更窄：声明原样留在块内，会让「块内定义、块外使用」产出
+        非法 C（C2065）。这里只做层数计数，实际的声明提升在 stmt_define 与
+        stmt_func／assemble 里完成。
+        """
+        self.块深度 += 1
+        try:
+            self.parse_block(stop)
+        finally:
+            self.块深度 -= 1
+
+    def 提升声明(self, 缓冲, 声明):
+        """把收集到的声明行插到缓冲最前，并同步修正源码映射的缓冲内下标。
+
+        映射是 emit 时刻按「缓冲当时长度」记的下标，前置插入会让该缓冲内所有下标整体后移；不同步修正会让 --映射 与 P2 源码映射门禁的 C 行号整体错位。
+        """
+        n = len(声明)
+        if not n:
+            return
+        缓冲[:0] = list(声明)
+        for k, (b, idx, zl, t) in enumerate(self.映射原始):
+            if b is 缓冲:
+                self.映射原始[k] = (b, idx + n, zl, t)
+
     def parse_stmt(self):
         global Mxh_K4_语句锚
         t = self.peek()
@@ -3787,6 +3820,12 @@ class Mxh_K0_Compiler:
         raise Mxh_K4_编译错误(f"第 {t.line} 行：[E202] 无法识别的语句起始 {t.val!r}：语句须以 定义／设／输出／输入／如果／当／循环／函数／返回 等关键字开头，或是一个已知的函数调用",
                           码="E202", 行=t.line, 列=t.col, 实际=repr(t.val))
 
+    # 各类型的零值：无初值的 定义、以及块内提升声明都按这张表给初值
+    零值表 = {"int": "0", "double": "0.0", "str": '""', "bool": "0",
+              "u8": "0", "u64": "0", "ptr": "((void*)0)",
+              "table": 'zhc_newof("表")', "record": 'zhc_newof("记录")',
+              "list": 'zhc_newof("列表")', "any": "zhc_mknull()"}
+
     def stmt_define(self):
         line = self.next().line
         name = self.expect_id()
@@ -3805,15 +3844,22 @@ class Mxh_K0_Compiler:
         _nxt = self.peek()
         if not _has_eq and (self.at_stmt_boundary() or _nxt.line != self.toks[self.p - 1].line):
             # 允许只声明不给初值（系统编程里常先声明后填充），统一按零值初始化
-            zero = {"int": "0", "double": "0.0", "str": '""', "bool": "0",
-                    "u8": "0", "u64": "0", "ptr": "((void*)0)",
-                    "table": 'zhc_newof("表")', "record": 'zhc_newof("记录")',
-                    "list": 'zhc_newof("列表")', "any": "zhc_mknull()"}[typ]
+            zero = self.零值表[typ]
+            if self.块深度 > 0:
+                self._待提升.append(f"{C_TYPE[typ]} {cname} = {zero};")
+                self.emit(f"{cname} = {zero};")
+                return
             self.emit(f"{C_TYPE[typ]} {cname} = {zero};")
             return
         code, etyp = self.parse_expr()
         if typ != etyp:
             code = self.cast(code, etyp, typ)
+        if self.块深度 > 0:
+            # 前端按函数级可见记这个变量，C 的块作用域更窄：声明提到体首，
+            # 原位照旧赋值，保证「每次执行都重新初始化」与「块外可引用」同时成立。
+            self._待提升.append(f"{C_TYPE[typ]} {cname} = {self.零值表[typ]};")
+            self.emit(f"{cname} = {code};")
+            return
         self.emit(f"{C_TYPE[typ]} {cname} = {code};")
 
     STMT_KW = {"定义", "设", "输出", "如果", "当", "循环", "函数",
@@ -3890,7 +3936,7 @@ class Mxh_K0_Compiler:
         self.禁空值(_ctyp, cond, line, "「如果」的条件")
         self.expect_kw("则")
         self.emit(f"if ({cond}) {{")
-        self.parse_block(stop={"否则如果", "否则", "结束"})
+        self.块(stop={"否则如果", "否则", "结束"})
         self.emit("}")
         while self.is_kw("否则如果"):
             self.next()
@@ -3898,11 +3944,11 @@ class Mxh_K0_Compiler:
             self.禁空值(_ctyp2, cond2, line, "「否则如果」的条件")
             self.expect_kw("则")
             self.emit(f"else if ({cond2}) {{")
-            self.parse_block(stop={"否则如果", "否则", "结束"})
+            self.块(stop={"否则如果", "否则", "结束"})
             self.emit("}")
         if self.accept_kw("否则"):
             self.emit("else {")
-            self.parse_block(stop={"结束"})
+            self.块(stop={"结束"})
             self.emit("}")
         self.expect_kw("结束")
 
@@ -3926,7 +3972,7 @@ class Mxh_K0_Compiler:
             需检查 = sorted(set(re.findall(r"\bv\d+\b", cond)))
         起位置 = len(self.cur_buf)
         self.emit(f"while ({cond}) {{")
-        self.parse_block(stop={"结束"})
+        self.块(stop={"结束"})
         self.emit("}")
         if 需检查:
             循环体 = "\n".join(self.cur_buf[起位置:])
@@ -3968,7 +4014,7 @@ class Mxh_K0_Compiler:
             self.emit(f"for ({C_TYPE['int']} {cname} = _b; _s > 0 ? {cname} <= _e : {cname} >= _e; {cname} += _s) {{")
         finally:
             self.插桩关闭 -= 1
-        self.parse_block(stop={"结束"})
+        self.块(stop={"结束"})
         self.emit("}")
         self.pop_scope()
         self.emit("}")
@@ -4018,7 +4064,7 @@ class Mxh_K0_Compiler:
             self.emit(f"{C_TYPE[vtyp]} {cname} = {vexpr};")
         finally:
             self.插桩关闭 -= 1
-        self.parse_block(stop={"结束"})
+        self.块(stop={"结束"})
         self.emit("}")
         self.pop_scope()
         self.emit("}")
@@ -4043,16 +4089,20 @@ class Mxh_K0_Compiler:
             self.expect_type()
 
         saved_buf, saved_scopes, saved_func = self.cur_buf, self.scopes, self.cur_func
+        saved_待提升, saved_块深度 = self._待提升, self.块深度
         body = []
         self.cur_buf = body
         self.scopes = [{}]
         self.cur_func = sig
+        self._待提升, self.块深度 = [], 0
         self.push_scope()
         params = []
         for pname, ptype in sig.params:
             cname = self.declare(pname, ptype)
             params.append(f"{C_TYPE[ptype]} {cname}")
         self.parse_block(stop={"结束"})
+        self.提升声明(body, self._待提升)
+        self._待提升, self.块深度 = saved_待提升, saved_块深度
         self.cur_buf, self.scopes, self.cur_func = saved_buf, saved_scopes, saved_func
         self.func_bodies[sig.cname] = (sig, ",".join(params) or "void", body)
         self.expect_kw("结束")
@@ -4529,6 +4579,7 @@ class Mxh_K0_Compiler:
             out.append("    zhc_dbg_init();")
         out.append("    SetConsoleOutputCP(65001);")
         out.append("    SetConsoleCP(65001);")
+        self.提升声明(self.lines, self._待提升)
         缓冲起点.append((self.lines, len(out)))
         out.extend(self.lines)
         out.append("    return 0;")
