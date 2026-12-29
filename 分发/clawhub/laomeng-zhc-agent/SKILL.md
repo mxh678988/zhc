@@ -3,8 +3,8 @@ name: laomeng-zhc-agent
 description: 老孟中文编程（ZHC）智能体身份技能。当需要把 ZHC 语言服务接入编辑器或智能体运行时，或需要以智能体身份驱动 ZHC 的编译、运行、诊断、Office 导出闭环，或需要按分级门禁与冻结台账维护 ZHC 生态版本时使用本技能。适用于 LSP 接入、桥后端排障、产物降级判断、生态演进合规校验场景。
 license: MIT-0（ClawHub 平台统一授权：商用、修改、再散布均无需署名）；语言内核与标志体系著作权归 BY LAOMENG 网络工作室
 metadata:
-  version: 1.0.30
-  contract: ZHC-AGENT-1.3 / ZHC-LSP-1.0 / ZHC-LANG-2.6 / OFFICE-WEB 2.4
+  version: 1.0.31
+  contract: ZHC-AGENT-1.3 / ZHC-LSP-1.0 / ZHC-LANG-2.7 / OFFICE-WEB 2.4
   frozen: 2026-12-29
   keywords: 44
   reserved: 77
@@ -14,6 +14,7 @@ metadata:
 ---
 
 # 老孟中文编程 ZHC 智能体
+> **1.0.31（2026-12-29）** **内核追平 `ZHC-LANG-2.7`（语言契约 1.9），包内实物同步**：包内 `scripts/zhc.py` 换为 2.7 发行变体（228153 B / `38369211…`）；2.7 修掉**块内定义作用域不一致**——`如果`/`当`/`循环`/`遍历` 块内 `定义` 的 C 声明提升到函数体顶部并原位保留赋值，块外引用不再产出非法 C（此前前端 `--诊断` 放行、后端 `C2065` 失败）；语言面零改动，关键字 44 / 保留词 77 / 内置 44 / 类型 11 / 错误码 39 计数不变，契约族仍 1.9。
 > **1.0.30（2026-12-29）** **内核追平 `ZHC-LANG-2.6`（语言契约 1.9），文档口径与包体实物对齐**：包内 `scripts/zhc.py` 换为 2.6 发行变体（225415 B / `9670E890…`，按 AST 剥离启动安全自检入口，离线可跑）——2.6 新增内存类内置的**参数位类型校验**：`申请内存` 的字节数位只收整数族，`读字节/写字节/读字/写字/读双字/写双字/读四字/写四字` 的块位只收 `指针`、偏移位与值位只收整数族（`任意值` 放行）；修复前把文本/浮点/逻辑当偏移或值可编译通过并在运行期 `0xC0000005`，现由既有错误码 `E308` 逐位拦下，语言面零改动、不新增码位、关键字/内置/类型/错误码计数全部不变。`scripts/桥/zhc_bridge.py` 与 1.0.29 逐字节相同（50464 B / `3DBA3B3E…`，源桥未改、派生同源）。正文原把包内内核写成 210813 B / `28D73D8C…` 且「含启动安全自检」，与包体实物不符，本次一并纠正；`references/契约_1.8_全量参考.md` 不再作为权威源，权威指向统一为 `references/契约_1.9_全量参考.md`（1.8 全文留档作历史）。元数据 `contract` 升 `ZHC-LANG-2.6`、`frozen` 2026-12-29。实测：包内 `--version` = `ZHC-LANG 2.6（语言契约 1.9）`、包内示例 `--诊断` rc=0、`写字节(块, 名字, 33)` 报 E308、包内桥 `表.导出csv` 返回成功并落盘。
 
 > **1.0.29（2026-12-28）** **内核与桥追平 `ZHC-LANG-2.5` / `ZHC-AGENT-1.3` + 渠道口径收口**：包内 `scripts/zhc.py` 换为 2.5 发行变体（223342 B / `68AD1B7F…`），`scripts/桥/zhc_bridge.py` 换为同源发行变体（50464 B / `3DBA3B3E…`，修复本包桥离线拒跑退出码 3 的缺陷）；`references/快速参考.md` 重出为 1.9 口径（7417 B、内置 44），`references/契约_1.9_全量参考.md`（内部修订 2.7）与 `错误码表_E_1.5.md` 同源落地；元数据 `contract` 升 `ZHC-AGENT-1.3 / ZHC-LSP-1.0 / ZHC-LANG-2.6`、`reserved` 72→77、`builtins` 39→44。实测：包内 `--version`、示例 `--诊断`、桥方法调用全通。
@@ -36,7 +37,7 @@ metadata:
 >
 > **1.0.3（2026-11-11，已被 1.0.5 取代）** 配套编辑器扩展声明同步 0.2.6；契约维持 ZHC-AGENT-1.0 / ZHC-LSP-1.0 / ZHC-LANG-1.5 / OFFICE-WEB 2.4。
 >
-> **本包为完整可运行包**，含语言内核 `scripts/zhc.py`（190000 B）、语言服务 `scripts/zhc_lsp.py`、桥 `scripts/桥/zhc_bridge.py`、无操作系统垫片 `scripts/run_noos.js` 与可运行示例 `scripts/示例/*.zc`。
+> **本包为完整可运行包**，含语言内核 `scripts/zhc.py`（228153 B / `38369211…`）、语言服务 `scripts/zhc_lsp.py`、桥 `scripts/桥/zhc_bridge.py`、无操作系统垫片 `scripts/run_noos.js` 与可运行示例 `scripts/示例/*.zc`。
 > 同一技能另在 SkillHub（skillhub.cn）同步发布。
 > 本包保留：SKILL.md、README.md、LICENSE.txt、references/ 六份文档、scripts/ 内核与服务、assets/ 标志。
 

@@ -4,7 +4,7 @@
  "结论": "PASS",
  "通过": 32,
  "总数": 32,
- "耗时秒": 8.4,
+ "耗时秒": 7.8,
  "扩展目录": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode",
  "vsix": "D:\\DevEnv\\zhc\\编辑器\\zhc-vscode\\zhc-chinese-language-0.2.10.vsix",
  "期望版本": "0.2.10",

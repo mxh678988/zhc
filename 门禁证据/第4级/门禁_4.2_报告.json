@@ -98,12 +98,12 @@
     {
       "项": "A5.1 npm i 安装成功",
       "通过": true,
-      "说明": "npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to al"
+      "说明": "node_modules 已存在，复用缓存"
     },
     {
       "项": "A5.2 astro build 成功",
       "通过": true,
-      "说明": "\u001b[2m15:42:42\u001b[22m \u001b[34m[build]\u001b[39m \u001b[1mComplete!\u001b[22m"
+      "说明": "\u001b[2m17:15:14\u001b[22m \u001b[34m[build]\u001b[39m \u001b[1mComplete!\u001b[22m"
     },
     {
       "项": "A5.3 构建产物无 <script>/<link>",
@@ -228,7 +228,7 @@
     {
       "项": "M5.1 tasks/create 建任务",
       "通过": true,
-      "说明": "t-3893c4024d40"
+      "说明": "t-d46497f8187f"
     },
     {
       "项": "M5.2 tasks/get 轮询至完成",

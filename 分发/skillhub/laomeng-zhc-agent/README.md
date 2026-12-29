@@ -33,7 +33,7 @@ laomeng-zhc-agent/
 │   ├── 桥报文协议.md               桥的请求/响应/降级规则
 │   └── 智能体工作流.md             从探测到出产物的完整序列
 └── scripts/
-    ├── zhc.py                      语言内核（225415 B，单文件无依赖）
+    ├── zhc.py                      语言内核（228153 B，单文件无依赖）
     ├── zhc_lsp.py                  语言服务（LSP over stdio）
     ├── 桥/zhc_bridge.py            Office / 网页产物桥
     ├── run_noos.js                 无操作系统环境运行垫片
@@ -71,8 +71,8 @@ python -X utf8 scripts/zhc_lsp.py --stdio
 
 ## 版本
 
-- Skill 版本 1.0.30（2026-12-28，自 1.0.5 起与完整包同号）
-- 语言面契约 ZHC-LANG-2.6，智能体契约 ZHC-AGENT-1.3，协议面 ZHC-LSP-1.0
+- Skill 版本 1.0.31（2026-12-29，自 1.0.5 起与完整包同号）
+- 语言面契约 ZHC-LANG-2.7，智能体契约 ZHC-AGENT-1.3，协议面 ZHC-LSP-1.0
 - Office 契约 OFFICE-WEB 2.4
 - 冻结日 2026-12-28
 
