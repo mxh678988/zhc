@@ -70,7 +70,30 @@ def 读已完成(jsonl):
     return 完成
 
 
+def 前置校验():
+    """训练产物前置校验。
+
+    --高质 依赖 方案/训练产物 下的 v13/v15 adapter；该目录被 .gitignore 排除，
+    会被环境后台成批清理。缺失时智能体静默降级 ollama，整段评测产出全假失败
+    （2026-12-29 实测两轮共 10 题全 FAIL、跳=None），污染基线数据。故在生成前 fail-fast。
+    """
+    缺 = []
+    for 名 in ('lora_coder3b_v13', 'lora_coder3b_v15'):
+        d = os.path.join(ZH, '方案', '训练产物', 名)
+        for f in ('adapter_config.json', 'adapter_model.safetensors'):
+            if not os.path.isfile(os.path.join(d, f)):
+                缺.append(os.path.join(d, f))
+    return 缺
+
+
 def 跑段(lo, hi, out, 全部题):
+    缺 = 前置校验()
+    if 缺:
+        print('[前置校验失败] 训练产物不在场，--高质 会静默降级 ollama 并产出全假失败：', flush=True)
+        for p in 缺:
+            print('  缺 ' + p, flush=True)
+        print('先执行: python 方案\\工具\\恢复训练产物.py --write', flush=True)
+        raise SystemExit(3)
     题 = [x for x in 全部题 if lo <= x['i'] <= hi]
     jsonl = out + 'l' if out.endswith('.json') else out + '.jsonl'
     完成 = 读已完成(jsonl)
@@ -113,6 +136,11 @@ def 跑段(lo, hi, out, 全部题):
                 it['i'], 'OK ' if r['ok'] else 'FAIL', hop, it['层级'], dt,
                 ('  <<慢题' if dt >= 慢题阈值 else ''),
                 ('  ERR ' + err) if err else ''), flush=True)
+            if r['降级ollama']:
+                print('[中止] 本题降级 ollama，说明高质后端未生效；停止本段以免产出假失败。'
+                      '先执行 python 方案\\工具\\恢复训练产物.py --write 再重跑。', flush=True)
+                agent._关高质()
+                raise SystemExit(3)
         agent._关高质()
 
     for it in 题:
