@@ -75,6 +75,15 @@ REQUIRED = {
 SAME_SOURCE = ["references/快速参考.md", "references/错误码表_E_1.5.md",
                "references/契约_1.9_全量参考.md", "references/契约_1.8_全量参考.md", "references/桥报文协议.md"]
 
+# A15 安全目录同源组：包内 scripts/安全/ 下这些件必须与工程根 安全/ 同名件逐字节一致。
+# 为什么单列：zhc.py 与 桥/zhc_bridge.py 是「发行变体」，与主件本就不同源，不能放进 SAME_SOURCE；
+# 而 安全/ 下这些件是直接拷贝件，一旦滞后就成了「包内指纹清单自洽、但与工程根不同源」的隐蔽隐患：
+# 2026-12-29 实测到 授权.py 落后一个缺陷修复版（机器码在服务/非登录 shell 下取空串而漂移）、
+# 授权.json 版本上限写死 2.1 而包内内核已是 ZHC-LANG 2.6、哨兵.py 硬编码的授权.py 摘要为旧值。
+# 只比对包内实际存在的件（kb / tutorial 无 scripts，跳过），不新增 REQUIRED 要求。
+SAFETY_SAME_SOURCE = ["scripts/安全/授权.py", "scripts/安全/哨兵.py", "scripts/安全/签名.py",
+                      "scripts/安全/完整性.py", "scripts/安全/水印.py", "scripts/安全/发行标记.txt"]
+
 # A12 文件类型白名单：每包允许出现的扩展名（按 2026-12-03 实际内容登记）。
 # 定位：A11 是「黑名单枚举」，只能拦住已列举的编译产物（.exe/.dll/.pdb…），
 # .so / .dylib / .whl / .class / .node 等未列举类型会被静默放过；
@@ -523,6 +532,47 @@ def check_same_source():
         add("-", "A10", f"同源校验 {f}", ok, f"{len(hs)} 包 / {len(uniq)} 个不同内容")
 
 
+def check_safe_source():
+    """A15：包内 scripts/安全/ 直接拷贝件必须与工程根 安全/ 同名件逐字节一致。
+
+    根目录由 BASE（本脚本所在的 分发 目录）的父级推出，不随 --src 漂移。
+    扫描范围是 分发/<渠道>/<包>/ 全渠道，而不是只看 SRC：安全目录当前只存在于
+    分发/skill 渠道两包，默认 SRC 指向 skillhub 时若只看 SRC 会整组空转而失去门禁意义。
+    包内不存在的件跳过——kb / tutorial 包不带 scripts，不属于缺件。
+    """
+    根 = os.path.dirname(BASE)
+    根安全 = os.path.join(根, "安全")
+    if not os.path.isdir(根安全):
+        add("-", "A15", "安全目录同源校验", False, f"工程根安全目录缺失：{根安全}", level="WARN")
+        return
+    扫描 = 0
+    for 渠道 in sorted(os.listdir(BASE)):
+        渠道p = os.path.join(BASE, 渠道)
+        if not os.path.isdir(渠道p) or 渠道 in ("__pycache__",):
+            continue
+        for slug in sorted(os.listdir(渠道p)):
+            包p = os.path.join(渠道p, slug)
+            if not os.path.isdir(os.path.join(包p, "scripts")):
+                continue
+            标签 = f"{渠道}/{slug}"
+            for rel in SAFETY_SAME_SOURCE:
+                p = os.path.join(包p, rel)
+                if not os.path.isfile(p):
+                    continue
+                扫描 += 1
+                名 = os.path.basename(rel)
+                q = os.path.join(根安全, 名)
+                if not os.path.isfile(q):
+                    add(标签, "A15", f"安全件同源 {名}", False, "工程根同名件缺失，无法比对")
+                    continue
+                hp, hq = sha256(p), sha256(q)
+                add(标签, "A15", f"安全件同源 {名}", hp == hq,
+                    f"包 {os.path.getsize(p)} B / 根 {os.path.getsize(q)} B，"
+                    f"摘要{'一致' if hp == hq else '不同（包内件滞后或被改动）'}")
+    if 扫描 == 0:
+        add("-", "A15", "安全目录同源校验", False, "全渠道未发现任何 scripts/安全 拷贝件，检查空转", level="WARN")
+
+
 def main():
     global SRC, ACTIVE
     md_out = None
@@ -561,6 +611,7 @@ def main():
     check_src_root()
     check_src_root_hash()
     check_same_source()
+    check_safe_source()
 
     fail = [r for r in results if not r["ok"]]
     skip = [r for r in results if r["level"] == "SKIP"]
