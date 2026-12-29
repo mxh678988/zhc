@@ -75,6 +75,25 @@ def _系统卷序列(盘符="C:\\"):
     return ""
 
 
+def _计算机名():
+    """取本机计算机名：注册表优先，其次主机名，最后环境变量。
+
+    原实现只读 os.environ["COMPUTERNAME"]，从非登录 shell 或服务方式启动的进程里该变量
+    可能缺失，取到空串会让机器码漂移、已签发的授权被判为「与当前机器不匹配」。
+    """
+    v = _注册表值(r"SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName", "ComputerName")
+    if v:
+        return v
+    try:
+        import socket
+        v = socket.gethostname()
+        if v:
+            return v
+    except Exception:  # noqa: BLE001
+        pass
+    return os.environ.get("COMPUTERNAME", "")
+
+
 def Mxh_本机指纹明细():
     """返回参与机器码计算的原始项（仅用于排障，不写日志）。"""
     系统盘 = os.environ.get("SystemDrive", "C:") + "\\"
@@ -82,7 +101,7 @@ def Mxh_本机指纹明细():
         "MachineGuid": _注册表值(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid"),
         "系统卷序列": _系统卷序列(系统盘),
         "产品号": _注册表值(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductId"),
-        "计算机名": os.environ.get("COMPUTERNAME", ""),
+        "计算机名": _计算机名(),
     }
 
 
