@@ -1712,15 +1712,19 @@ static int zhc_msgbox(const char* s, const char* t) {
     return r;
 }
 
+static const char* zhc_dup(const char* s);
+static char zhc_emptybuf[1] = {0};
+
 static const char* zhc_getenv(const char* n) {
     const char* v = getenv(n);
-    return v ? v : "";
+    return zhc_dup(v ? v : "");
 }
 
+static char zhc_addrbuf[24];
+
 static const char* zhc_addr(uintptr_t p) {
-    static char b[24];
-    sprintf(b, "0x%llX", (unsigned long long)p);
-    return b;
+    sprintf(zhc_addrbuf, "0x%llX", (unsigned long long)p);
+    return zhc_addrbuf;
 }
 
 /* ---- 控制台输入 ---- */
@@ -2050,8 +2054,28 @@ static int64_t zhc_file_size(const char* path) {
     return (int64_t)sz;
 }
 
+/* 判定指针是否落在本运行时的内部静态缓冲内：这些缓冲的生命周期由运行时管理，
+   绝不能被 释放文本 free，否则触发 0xC0000374 堆损坏。 */
+static int zhc_in_internal_buf(const void* p) {
+    uintptr_t v = (uintptr_t)p;
+#define ZHC_INBUF(a) (v >= (uintptr_t)(a) && v < (uintptr_t)(a) + sizeof(a))
+    if (ZHC_INBUF(zhc_inbuf))    return 1;
+    if (ZHC_INBUF(zhc_inbuf2))   return 1;
+    if (ZHC_INBUF(zhc_linebuf))  return 1;
+    if (ZHC_INBUF(zhc_charbuf))  return 1;
+    if (ZHC_INBUF(zhc_segbuf))   return 1;
+    if (ZHC_INBUF(zhc_addrbuf))  return 1;
+    if (ZHC_INBUF(zhc_emptybuf)) return 1;
+#undef ZHC_INBUF
+    return 0;
+}
+
 static void zhc_free_text(const char* s) {
-    if (s) free((void*)s);
+    /* 只释放本运行时 malloc 出来的文本。取字符/切分段/读文件行/输入/地址转文本
+       返回的都是内部静态缓冲，取环境/取参数已改为堆副本，两者都不再崩溃。 */
+    if (!s) return;
+    if (zhc_in_internal_buf((const void*)s)) return;
+    free((void*)s);
 }
 
 /* ---- 文本处理：拼接 / 转文本 / 长度 / 比较 ---- */
@@ -2061,7 +2085,7 @@ static const char* zhc_dup(const char* s) {
     if (!s) s = "";
     n = strlen(s);
     r = (char*)malloc(n + 1);
-    if (!r) return "";
+    if (!r) return zhc_emptybuf;
     memcpy(r, s, n + 1);
     return r;
 }
@@ -2128,8 +2152,8 @@ static void zhc_init_args(void) {
 }
 
 static const char* zhc_arg(int i) {
-    if (!zhc_argv || i < 0 || i >= zhc_argc_n) return "";
-    return zhc_argv[i];
+    if (!zhc_argv || i < 0 || i >= zhc_argc_n) return zhc_dup("");
+    return zhc_dup(zhc_argv[i]);
 }
 
 /* ==== 容器运行时：表／记录／列表统一为动态值 ====
@@ -2583,7 +2607,7 @@ static void zhc_json_wr(zhc_sb* b, zhc_val* v) {
 static const char* zhc_tojson(zhc_val* v) {
     zhc_sb b;
     zhc_sb_init(&b);
-    if (!b.p) return "";
+    if (!b.p) return zhc_emptybuf;
     zhc_json_wr(&b, v);
     return b.p;
 }
@@ -4657,6 +4681,33 @@ def Mxh_原子落盘(源文件, 目标路径):
         raise
 
 
+def Mxh_R3_环境可用(env):
+    """校验 vcvars 采集环境是否真正可用：VC 与 Windows SDK 两部分的 include/lib 都要在盘。
+
+    只查 PATH/INCLUDE 非空并不够。曾出现采集时 Windows SDK 未被 vcvars 识别，缓存里
+    INCLUDE 只有 VC 自己两条，cl 找不到 stdio.h，全部编译以 C1083 失败；而缓存键只看
+    vcvars 的 mtime 与大小，SDK 装齐后键不变，残缺缓存不会失效，故障长期潜伏且伪装成
+    "模型生成失败"。此处按目录实存与 ucrt 是否在册做硬校验，任一不满足即视为不可用，
+    调用方回退为每次现跑 vcvars 的路径，宁可慢也不沿用坏环境。
+    """
+    if not isinstance(env, dict):
+        return False
+    if not (env.get("PATH") and env.get("INCLUDE") and env.get("LIB")):
+        return False
+    包含 = [x for x in env["INCLUDE"].split(";") if x]
+    if not 包含:
+        return False
+    for 目 in 包含:
+        if not os.path.isdir(目):
+            return False
+    if not any("ucrt" in 目.lower() for 目 in 包含):
+        return False
+    for 目 in [x for x in env["LIB"].split(";") if x]:
+        if not os.path.isdir(目):
+            return False
+    return True
+
+
 def Mxh_R3_取构建环境(vcvars):
     """缓存 vcvars 初始化后的环境，省去每次构建重跑 VS 环境初始化的开销。
 
@@ -4678,7 +4729,7 @@ def Mxh_R3_取构建环境(vcvars):
             try:
                 with open(缓存, encoding="utf-8") as f:
                     旧 = json.load(f)
-                if isinstance(旧, dict) and 旧.get("PATH") and 旧.get("INCLUDE"):
+                if Mxh_R3_环境可用(旧):
                     return 旧
             except (OSError, ValueError):
                 pass
@@ -4708,7 +4759,7 @@ def Mxh_R3_取构建环境(vcvars):
             os.remove(捕获)
         except OSError:
             pass
-        if not (env.get("PATH") and env.get("INCLUDE") and env.get("LIB")):
+        if not Mxh_R3_环境可用(env):
             return None
         # 原子落盘：并发进程同时采集时不留半截 json
         临时 = 缓存 + ".%d.tmp" % os.getpid()
