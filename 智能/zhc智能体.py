@@ -1953,6 +1953,9 @@ def _机械修复(code, log):
     空格调用 = _机械空格调用修复(code, 报错)
     if 空格调用 and 空格调用 != code:
         return 空格调用
+    夹心 = _机械定义夹心修复(code, 报错)
+    if 夹心 and 夹心 != code:
+        return 夹心
     if "「连接」需要" in 报错:
         新 = _单参连接改输出(code)
         return 新 if 新 != code else None
@@ -1982,6 +1985,44 @@ def _机械修复(code, log):
     定义行 = 行s.pop(定)
     行s.insert(首次, 定义行)
     return "\n".join(行s)
+
+
+def _机械定义夹心修复(code, 报错):
+    """E301 报「未定义的变量「X」」，而 X 只是夹在定义行两个类型词之间的噪声词时删掉它。
+
+    真实形态（题 9）：`定义 小数值1 为 整数 小数 整数 20` —— 模型在值前重复类型词，
+    中间那个词被编译器当成变量引用。归一为 `定义 小数值1 为 整数 20`。
+    只删报错点名的那一个 token，其余行与字符串字面量内部一律不碰。
+    """
+    报错 = 报错 or ""
+    if "[E301]" not in 报错:
+        return None
+    m = re.search(r"未定义的变量「(.+?)」", 报错)
+    if not m:
+        return None
+    名 = m.group(1).strip()
+    # 只排真类型词；_全部类型词 含 小数/数字/布尔 等模型别名，不能当守卫集合
+    if not 名 or 名 in {"整数", "浮点", "文本", "逻辑", "字节", "无符号", "指针",
+                       "表", "记录", "列表"}:
+        return None
+    T = r"(?:整数|浮点|文本|逻辑|字节|无符号|指针)"
+    规则 = re.compile(r"^(\s*定义\s+\S+\s+为\s+)(" + T + r")\s+" + re.escape(名)
+                    + r"\s+" + T + r"(\s+.+)$")
+    新行 = []
+    改动 = 0
+    for 行 in code.splitlines():
+        m2 = 规则.match(行)
+        if m2:
+            新行.append(m2.group(1) + m2.group(2) + m2.group(3))
+            改动 += 1
+        else:
+            新行.append(行)
+    if not 改动:
+        return None
+    结果 = "\n".join(新行)
+    if code.endswith("\n"):
+        结果 += "\n"
+    return 结果 if 结果 != code else None
 
 
 def _补缺失定义(code, log):

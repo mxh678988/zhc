@@ -73,9 +73,14 @@ function GitOut([string]$argsLine, [string]$tmpFile) {
 if ($LogPath) { [System.IO.File]::WriteAllText($LogPath, '', $utf8) }
 
 # --- locate git ---
+# 优先项目认证的 2.47.1：PATH 里的 2.56.0.windows.2 有静默 ref 写入缺陷（39.55 取证）
 $gitCmd = ''
-$g = Get-Command git.exe -ErrorAction SilentlyContinue
-if ($g) { $gitCmd = $g.Source }
+$c = 'D:\DevEnv\Git-2.47.1\cmd\git.exe'
+if (Test-Path $c) { $gitCmd = $c }
+if (-not $gitCmd) {
+    $g = Get-Command git.exe -ErrorAction SilentlyContinue
+    if ($g) { $gitCmd = $g.Source }
+}
 if (-not $gitCmd) {
     foreach ($c in @('D:\Program Files\Git\cmd\git.exe', 'C:\Program Files\Git\cmd\git.exe')) {
         if (Test-Path $c) { $gitCmd = $c; break }
