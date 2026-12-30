@@ -3349,6 +3349,53 @@
    "验收": "①四包解包实跑 scripts/zhc.py --版本：zhc 与 agent 包输出 ZHC-LANG 2.7（语言契约 1.9）、EXIT=0；②条目 18 / 22 / 10 / 22 与声明一致；③SKILL.md frontmatter version=1.0.31、README 技能版本行同步；④zhc 与 agent 包 scripts/zhc.py 228153 B / 38369211…，与 ZHC-LANG-2.7 冻结基线逐字节同源；⑤check_skillhub_consistency.py rc=0 / FAIL=0 / SKIP=0；⑥门禁 4.3 全量 PASS 118 / FAIL 0 / SKIP 0（939.5 s，报告 门禁数据\\复跑\\门禁_4.3_全量_20261229_L27b.json）；⑦架构自检 C01～C18 目标 PASS 36 / WARN 1（C18 历史既存）/ FAIL 0",
    "教训": "顶层交付实物在合并 / 检出面反复被环境后台清理整批移除（39.44、39.46、39.47、39.49 四度复现）；未跟踪件不受 git 索引保护，合并后必须立刻读 git status --porcelain 与 git ls-files -d，并逐项核 分发/ 顶层实物，不能只看门禁是否复绿。",
    "回退口径": "回退至 ZHC-DIST-1.0.28 发布面（内核 ZHC-LANG-2.3 发行变体）；四包为渠道在产件，回退须同步降级 分发\\skill 真源与 10 包 version / contract，不得只换 zip。"
+  },
+  {
+   "版本": "ZHC-AGENT-1.7",
+   "类型": "第 2 级智能体 E301 定义行夹心噪声确定性修复层（新增 _机械定义夹心修复，BRIEF 保持 1938 字 / 25 行，未改语言内核）",
+   "冻结时刻": "2026-12-30 11:12:13",
+   "状态": "已冻结",
+   "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\冻结档案.json",
+   "SHA256": "e292d21fd81f527e7d4f413e48cc0e4c92bca3827b5abf5349509061bceb12f6",
+   "快照SHA256": "e292d21fd81f527e7d4f413e48cc0e4c92bca3827b5abf5349509061bceb12f6",
+   "契约件": {
+    "zhc智能体.py": {
+     "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\zhc智能体.py",
+     "SHA256": "752d8b600a7e62b6357075184b0ac7f4c211414bb8b2b76f11b723d360a7bc70",
+     "字节": 166228,
+     "行数": 3650,
+     "BRIEF": {
+      "字": 1938,
+      "行": 25
+     }
+    }
+   },
+   "配套件": {
+    "柔轮决策.py": {
+     "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\柔轮决策.py",
+     "SHA256": "1e104be9eef26aab3152a5f42aaeafc5b4f0ce0d7aa86cd435dd0aa9553941a2",
+     "字节": 25016,
+     "与1.6": "逐字节相同"
+    },
+    "柔轮账.py": {
+     "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\柔轮账.py",
+     "SHA256": "4520abcffd61d38b5aa54ad01a7534a640f7978b75bda107cdf7fd84256998e9",
+     "字节": 13306,
+     "与1.6": "逐字节相同"
+    },
+    "真机验证_自愈封顶_AGENT.py": {
+     "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\真机验证_自愈封顶_AGENT.py",
+     "SHA256": "d8edbd22d1e02df7f56636edf50cb329e77b489963843fe7f6812bda4084314b",
+     "字节": 12139,
+     "与1.6": "逐字节相同"
+    },
+    "高质推理服务_1.0.py": {
+     "快照": "D:\\DevEnv\\zhc\\推理\\冻结\\ZHC-AGENT-1.7\\高质推理服务_1.0.py",
+     "SHA256": "dfe70c936e6ff0d39fc46e3355d6a3f1235e26b509fb25d87ef1747f532777b1",
+     "字节": 3199,
+     "与1.6": "逐字节相同"
+    }
+   }
   }
  ],
  "门禁进度": {
