@@ -1987,6 +1987,9 @@ def _机械修复(code, log):
     夹心 = _机械定义夹心修复(code, 报错)
     if 夹心 and 夹心 != code:
         return 夹心
+    设改定义 = _机械设改定义修复(code, 报错)
+    if 设改定义 and 设改定义 != code:
+        return 设改定义
     if "「连接」需要" in 报错:
         新 = _单参连接改输出(code)
         return 新 if 新 != code else None
@@ -2054,6 +2057,134 @@ def _机械定义夹心修复(code, 报错):
     if code.endswith("\n"):
         结果 += "\n"
     return 结果 if 结果 != code else None
+
+
+_文本返回内置 = ("读文件", "读文件行", "连接", "转文本", "地址转文本", "输入",
+                "取字符", "切分段", "取环境", "取参数", "解JSON")
+_整数返回内置 = ("文本长度", "文件大小", "申请内存", "系统节拍", "进程编号", "参数个数",
+                "文件行数", "切分段数", "读字节", "读字", "读双字", "读四字", "释放内存")
+
+
+def _等长屏蔽(行):
+    """字符串字面量内部换成等长空格，供正则定位时保持列偏移不变。"""
+    return re.sub(r'"[^"]*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', 行)
+
+
+def _设值类型(值):
+    """只对能确定的字面量/内置返回类型给答案，判不准返回 None（宁可不动，不猜）。"""
+    v = (值 or "").strip()
+    if not v:
+        return None
+    if v.startswith('"'):
+        return "文本"
+    if v in ("真", "假"):
+        return "逻辑"
+    if re.fullmatch(r"-?\d+", v):
+        return "整数"
+    if re.fullmatch(r"-?\d+\.\d+", v):
+        return "浮点"
+    for f in _文本返回内置:
+        if v.startswith(f + "("):
+            return "文本"
+    for f in _整数返回内置:
+        if v.startswith(f + "("):
+            return "整数"
+    return None
+
+
+def _作用域表(行s):
+    """每行标注所属作用域：0 = 顶层，>=1 = 第 N 个函数体。
+
+    前端只有「函数」开新作用域；如果/当/循环/否则 不开，定义按函数级可见
+    （ZHC-LANG-2.7 已把嵌套块内 定义 提升到函数体顶部）。所以同名的 定义
+    写在函数体里，对顶层不构成声明 —— 题 98 就是这种。
+    """
+    栈, 表, 下一 = [], [], 1
+    for 行 in 行s:
+        t = 行.strip()
+        当前 = 栈[-1][1] if 栈 else 0
+        if re.match(r"^结束\s*$", t):
+            表.append(当前)
+            if 栈:
+                栈.pop()
+            continue
+        if re.match(r"^函数\s", t):
+            表.append(当前)
+            栈.append(("函数", 下一))
+            下一 += 1
+            continue
+        if re.match(r"^(如果|当|循环|遍历)\s", t):
+            表.append(当前)
+            栈.append(("块", 当前))
+            continue
+        表.append(当前)
+    return 表
+
+
+def _机械设改定义修复(code, 报错):
+    """E301 报变量 X 未定义，X 在**报错所在作用域**内没有 定义、而首现是 `设 X 为 值` 时，
+    把该行改成 `定义 X 为 类型 值`。
+
+    真实形态（题 98）：函数体里 定义 过 甲值，顶层又直接 `设 甲值 为 36`。全文有 定义，
+    但不在同一作用域，所以守卫必须按作用域判、不能按全文判。
+    值类型推不准（如 `设 甲 为 甲 + 1`）一律不动，交回灌或 _补缺失定义。
+    """
+    报错 = 报错 or ""
+    if "[E301]" not in 报错:
+        return None
+    m = re.search(r"未定义的变量「(.+?)」", 报错)
+    if not m:
+        return None
+    名 = m.group(1).strip()
+    if not 名 or not re.fullmatch(r"[A-Za-z_\u4e00-\u9fff][\w\u4e00-\u9fff]*", 名):
+        return None
+    e = re.escape(名)
+    行s = code.splitlines()
+    if not 行s:
+        return None
+    表 = _作用域表(行s)
+    报错行 = None
+    m2 = re.search(r"第\s*(\d+)\s*行", 报错)
+    if m2:
+        n = int(m2.group(1))
+        if 1 <= n <= len(行s):
+            报错行 = n - 1
+    if 报错行 is None:
+        for i, s in enumerate(行s):
+            if re.search(r"(?<!\w)" + e + r"(?!\w)", _等长屏蔽(s)):
+                报错行 = i
+                break
+    if 报错行 is None:
+        return None
+    域 = 表[报错行]
+    # 该作用域内已有 定义 → 不是本修复的场景（交 定义前移 等）
+    for i, s in enumerate(行s):
+        if 表[i] == 域 and re.match(r"^\s*定义\s+" + e + r"\s+为", s):
+            return None
+    首现 = None
+    for i, s in enumerate(行s):
+        if 表[i] != 域:
+            continue
+        if re.search(r"(?<!\w)" + e + r"(?!\w)", _等长屏蔽(s)):
+            首现 = i
+            break
+    if 首现 is None or 首现 > 报错行:
+        return None
+    行 = 行s[首现]
+    屏蔽 = _等长屏蔽(行)
+    m3 = re.match(r"^(\s*)设\s+" + e + r"\s+为\s+(\S.*)$", 屏蔽)
+    if not m3:
+        return None
+    值 = 行[m3.start(2):].rstrip()
+    类 = _设值类型(值)
+    if not 类:
+        return None
+    行s[首现] = "%s定义 %s 为 %s %s" % (m3.group(1), 名, 类, 值)
+    结果 = "\n".join(行s)
+    if code.endswith("\n"):
+        结果 += "\n"
+    return 结果 if 结果 != code else None
+
 
 
 def _补缺失定义(code, log):
