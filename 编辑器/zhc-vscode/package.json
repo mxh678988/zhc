@@ -223,5 +223,8 @@
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
+  },
+  "overrides": {
+    "semver": "^7.8.6"
   }
 }
