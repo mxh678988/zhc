@@ -43,6 +43,16 @@ ZH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.
 推理必需 = ['lora_coder3b_v13', 'lora_coder3b_v15']
 
 
+def 件齐(名):
+    """必需件是否齐备：两项适配器文件在场且非空。"""
+    d = os.path.join(目标根, 名)
+    for f in ('adapter_config.json', 'adapter_model.safetensors'):
+        p = os.path.join(d, f)
+        if not os.path.isfile(p) or os.path.getsize(p) == 0:
+            return False
+    return True
+
+
 def sha256(p):
     h = hashlib.sha256()
     with open(p, 'rb') as f:
@@ -72,7 +82,17 @@ def main():
     ap.add_argument('--全部', action='store_true', dest='全部',
                     help='连 v12/v14 adapter 与 merged/gguf 一并恢复（体积大）')
     ap.add_argument('--json', default=None, help='报告落盘路径')
+    ap.add_argument('--ensure', action='store_true',
+                    help='自愈模式：必需件齐备则秒退，缺件则自动转 --write 恢复')
     args = ap.parse_args()
+
+    if args.ensure:
+        缺 = [n for n in 推理必需 if not 件齐(n)]
+        if not 缺:
+            print('[ensure] 训练产物齐备（%s），无需恢复' % '、'.join(推理必需))
+            return 0
+        print('[ensure] 缺件：%s → 自动恢复' % '、'.join(缺), flush=True)
+        args.write = True
 
     if not os.path.isdir(归档根):
         print('[失败] 归档目录不存在：%s' % 归档根)

@@ -86,8 +86,34 @@ def 前置校验():
     return 缺
 
 
+def 自动恢复训练产物():
+    """缺件时直接调用恢复工具自愈（--ensure），避免整段评测产出全假失败。
+
+    训练产物目录被 .gitignore 排除、不受 git 保护，历史上多次被外部清理整批清空；
+    前置校验只 fail-fast 仍需人工介入，故改为先自愈、再判缺。
+    """
+    工 = os.path.join(ZH, '方案', '工具', '恢复训练产物.py')
+    if not os.path.isfile(工):
+        print('[自动恢复] 恢复工具不在场，跳过自愈：' + 工, flush=True)
+        return
+    print('[自动恢复] 训练产物缺件，调用 恢复训练产物.py --ensure', flush=True)
+    try:
+        import subprocess
+        r = subprocess.run([sys.executable, '-X', 'utf8', 工, '--ensure'], cwd=ZH,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        for l in (r.stdout or '').strip().splitlines()[-4:]:
+            print('  ' + l, flush=True)
+        if r.returncode != 0:
+            print('  [自动恢复] rc=%d %s' % (r.returncode, (r.stderr or '').strip()[:200]), flush=True)
+    except Exception as e:
+        print('  [自动恢复] 异常：%r' % (e,), flush=True)
+
+
 def 跑段(lo, hi, out, 全部题):
     缺 = 前置校验()
+    if 缺:
+        自动恢复训练产物()
+        缺 = 前置校验()
     if 缺:
         print('[前置校验失败] 训练产物不在场，--高质 会静默降级 ollama 并产出全假失败：', flush=True)
         for p in 缺:
