@@ -3669,10 +3669,17 @@ class 智能体:
         if "[编译成功]" not in log:
             print(log.strip())
             return
-        # [编译成功] 行后面是程序自身的输出，逐行保留
-        尾部 = log.split("[编译成功]", 1)[1]
-        行列表 = 尾部.splitlines()
-        正文 = "\n".join(行列表[1:]).strip() if len(行列表) > 1 else ""
+        # 内核的 [编译成功] 由父进程 Python 缓冲写出，程序输出由子进程直写同一 fd；
+        # 被重定向/捕获时程序输出会排在 [编译成功] 之前（4/4 实测如此），
+        # 因此不得按标记位置切分。改为逐行剔除内核控制行，其余按原序显示。
+        正文行 = []
+        已剔编译标记 = False
+        for 行 in log.splitlines():
+            if (not 已剔编译标记) and 行.strip().startswith("[编译成功]"):
+                已剔编译标记 = True
+                continue
+            正文行.append(行)
+        正文 = "\n".join(正文行).strip()
         print("--- 运行输出 ---")
         print(正文 or "（程序无输出）")
 
