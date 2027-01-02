@@ -994,7 +994,7 @@ BUILTIN_DOC = {
     "切分段": ("切分段(文本, 分隔符, 序号) -> 文本", "取第 N 段（自 0 起），分隔符为空文本时取第 N 个字符，越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
     "参数个数": ("参数个数() -> 整数", "命令行参数个数，含程序名"),
     "取参数": ("取参数(序号) -> 文本", "取第 N 个命令行参数（自 0 起），越界返回空文本"),
-    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 申请的内存，其他文本不可释放"),
+    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 / 转JSON 申请的内存；其余文本（含文本字面量、取字符/切分段/读文件行/输入/取环境/取参数 的返回值）不可释放，内核会忽略该调用并继续运行，不会崩溃"),
     "连接": ("连接(文本A, 文本B) -> 文本", "拼接两段文本，结果须 释放文本"),
     "转文本": ("转文本(值) -> 文本", "整数/浮点/逻辑/文本 转文本，结果须 释放文本"),
     "文本长度": ("文本长度(文本) -> 整数", "按字符数（非字节数）返回长度，中文算 1 个"),
@@ -1005,9 +1005,9 @@ BUILTIN_DOC = {
     "取元素": ("取元素(容器, 键) -> 任意值", "表按行号取整行（与表共享同一行，写入即生效）、记录按键取值、列表按下标取值"),
     "置元素": ("置元素(容器, 键, 值) -> 整数", "表替换整行、记录写入键（无则新增）、列表改下标；成功 1，失败 0"),
     "追加": ("追加(容器, 值) -> 整数", "表追加一行（首行自动建列，或先 造列）、列表尾插；返回新长度，失败 -1"),
-    "造列": ("造列(表, 列名, 类型词) -> 整数", "为表定义列，类型词如 \"整数\"；列名重复或表已有序数据时报 E403／E404"),
-    "转JSON": ("转JSON(容器) -> 文本", "按 IR 契约序列化为单行 JSON，浮点保留 15 位有效数字"),
-    "解JSON": ("解JSON(文本) -> 容器", "把 JSON 文本解成 表／记录／列表；含「列」「行」的自定义形状会还原成表，非法报 E405"),
+    "造列": ("造列(表, 列名, 类型词) -> 整数", "为表定义列，类型词如 \"整数\"；成功 1，列名重复 0 并报 E403，类型名非法 -1 并报 E401，表已有序数据 -2 并报 E404"),
+    "转JSON": ("转JSON(容器) -> 文本", "按 IR 契约序列化为单行 JSON，浮点保留 15 位有效数字；结果由堆分配，用完须 释放文本"),
+    "解JSON": ("解JSON(文本) -> 容器", "把 JSON 文本解成 表／记录／列表；恰含「列」「行」两键时还原成表：列可为 {名,类型} 对象数组（转JSON 的产出形态），也可为列名文本数组（类型按整列数据推断）；形态非法报 E405 并返回 空"),
     "桥可用": ("桥可用() -> 逻辑", "JSON 桥后端是否已就绪；真=常驻后端可用，假=未启动或启动失败（表 模块可自动降级为 CSV）"),
     "桥调用": ("桥调用(模块, 方法, 参数JSON) -> 文本", "调用后端渲染器；表.导出xlsx 在桥失败时自动降级为 CSV 并返回 {\"成功\":true,\"降级\":true,\"实际格式\":\"csv\"}；文档／页面 不降级，原样返回 {\"成功\":false,\"错误\":{\"码\":\"B001\"}}"),
 }
@@ -1715,6 +1715,42 @@ static int zhc_msgbox(const char* s, const char* t) {
 static const char* zhc_dup(const char* s);
 static char zhc_emptybuf[1] = {0};
 
+/* ---- 文本分配登记表（ZHC-LANG-2.9 · G2） ----
+   契约口径：只有 读文件 / 连接 / 转文本 / 转JSON 产出的文本可以 释放文本。
+   但「可以释放」不等于「一定 malloc 过」——文本字面量指向 .rdata 常量段，
+   旧实现对任何不在内部静态缓冲里的指针直接 free，字面量因此必然触发 0xC0000374。
+   改为白名单：malloc 出来的文本在产出点登记，释放文本只 free 命中登记表的指针，
+   未登记（文本字面量、常量段、未知来源）一律忽略并返回，绝不误 free。 */
+static const char** zhc_txtown = NULL;
+static size_t zhc_txtown_n = 0;
+static size_t zhc_txtown_cap = 0;
+
+static void zhc_txt_own_add(const char* p) {
+    const char** np;
+    size_t nc;
+    if (!p || p == zhc_emptybuf) return;
+    if (zhc_txtown_n == zhc_txtown_cap) {
+        nc = zhc_txtown_cap ? zhc_txtown_cap * 2 : 256;
+        np = (const char**)realloc((void*)zhc_txtown, sizeof(const char*) * nc);
+        if (!np) return;                 /* 登记失败宁可不释放，也不误 free */
+        zhc_txtown = np;
+        zhc_txtown_cap = nc;
+    }
+    zhc_txtown[zhc_txtown_n++] = p;
+}
+
+static int zhc_txt_own_take(const char* p) {
+    size_t i;
+    if (!p || zhc_txtown_n == 0) return 0;
+    for (i = zhc_txtown_n; i > 0; --i) {
+        if (zhc_txtown[i - 1] == p) {
+            zhc_txtown[i - 1] = zhc_txtown[--zhc_txtown_n];
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static const char* zhc_getenv(const char* n) {
     const char* v = getenv(n);
     return zhc_dup(v ? v : "");
@@ -1834,6 +1870,7 @@ static const char* zhc_read_file(const char* path) {
                         u[ul] = 0;
                         free(b);
                         free(w);
+                        zhc_txt_own_add(u);
                         return u;
                     }
                 }
@@ -1841,6 +1878,7 @@ static const char* zhc_read_file(const char* path) {
             }
         }
     }
+    zhc_txt_own_add(b);
     return b;
 }
 
@@ -2071,10 +2109,12 @@ static int zhc_in_internal_buf(const void* p) {
 }
 
 static void zhc_free_text(const char* s) {
-    /* 只释放本运行时 malloc 出来的文本。取字符/切分段/读文件行/输入/地址转文本
-       返回的都是内部静态缓冲，取环境/取参数已改为堆副本，两者都不再崩溃。 */
+    /* 只释放本运行时 malloc 并登记过的文本。
+       内部静态缓冲（取字符/切分段/读文件行/输入/地址转文本）由 zhc_in_internal_buf 拦下；
+       文本字面量、常量段、以及任何没登记过的指针一律忽略并返回——宁可泄漏，绝不误 free。 */
     if (!s) return;
     if (zhc_in_internal_buf((const void*)s)) return;
+    if (!zhc_txt_own_take(s)) return;
     free((void*)s);
 }
 
@@ -2087,6 +2127,7 @@ static const char* zhc_dup(const char* s) {
     r = (char*)malloc(n + 1);
     if (!r) return zhc_emptybuf;
     memcpy(r, s, n + 1);
+    zhc_txt_own_add(r);
     return r;
 }
 
@@ -2101,6 +2142,7 @@ static const char* zhc_concat(const char* a, const char* b) {
     if (!r) return a;
     memcpy(r, a, na);
     memcpy(r + na, b, nb + 1);
+    zhc_txt_own_add(r);
     return r;
 }
 
@@ -2609,11 +2651,12 @@ static const char* zhc_tojson(zhc_val* v) {
     zhc_sb_init(&b);
     if (!b.p) return zhc_emptybuf;
     zhc_json_wr(&b, v);
+    zhc_txt_own_add(b.p);
     return b.p;
 }
 
 /* ---- JSON 解析（严格：非法输入返回 空 并在 stderr 报 E405） ---- */
-typedef struct { const char* p; const char* e; int ok; } zhc_jp;
+typedef struct { const char* p; const char* e; int ok; const char* emsg; } zhc_jp;
 
 static void zhc_jp_ws(zhc_jp* j) {
     while (j->p < j->e && (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r')) j->p++;
@@ -2704,24 +2747,70 @@ static char* zhc_jp_str(zhc_jp* j) {
     return NULL;
 }
 
-/* 判定表签名：恰含「列」「行」两键，且 列 为 {名,类型} 对象数组、行 为数组 */
-static int zhc_is_tabsig(zhc_val* o) {
+/* 纯文本列形态的类型推断：列名由用户在 JSON 里给出，类型按整列数据推断。
+   口径：出现文本即「文本」（文本列能吞所有标量）；纯数值含浮点即「浮点」；
+   纯整数（含逻辑混入）即「整数」；纯逻辑即「逻辑」；整列全空即「文本」；
+   出现容器或行不是数组则判非法，返回 -1。 */
+static int zhc_col_infer(zhc_val* rs, int idx) {
+    int i;
+    int hi = 0, hf = 0, hs = 0, hb = 0;
+    for (i = 0; i < rs->nit; i++) {
+        zhc_val* r = rs->it[i];
+        zhc_val* v;
+        if (!r || r->t != ZHC_T_ARR || r->nit <= idx) return -1;
+        v = r->it[idx];
+        if (!v || v->t == ZHC_T_NULL) continue;
+        if (v->t == ZHC_T_INT) hi = 1;
+        else if (v->t == ZHC_T_FLT) hf = 1;
+        else if (v->t == ZHC_T_STR) hs = 1;
+        else if (v->t == ZHC_T_BOOL) hb = 1;
+        else return -1;
+    }
+    if (hs) return ZHC_T_STR;
+    if (hf) return ZHC_T_FLT;
+    if (hi) return ZHC_T_INT;
+    if (hb) return ZHC_T_BOOL;
+    return ZHC_T_STR;
+}
+
+/* 表形状判定（ZHC-LANG-2.9 双形态）：
+    0 = 不是表形状，按普通记录处理
+    1 = 对象数组形态：列 = [{名,类型}]，即 转JSON 的产出形态
+    2 = 纯文本列形态：列 = ["列名", ...]，类型按整列数据推断
+   -1 = 恰是「列」「行」两键但形态非法 -> 调用方必须报 E405，不再静默降级成记录 */
+static int zhc_tab_shape(zhc_val* o) {
     zhc_val* c;
     zhc_val* r;
     int i;
     if (!o || o->t != ZHC_T_REC || o->nkv != 2) return 0;
     c = zhc_rec_get(o, "列");
     r = zhc_rec_get(o, "行");
-    if (!c || c->t != ZHC_T_ARR || !r || r->t != ZHC_T_ARR) return 0;
+    if (!c || !r) return 0;
+    if (c->t != ZHC_T_ARR || r->t != ZHC_T_ARR) return -1;
+    for (i = 0; i < r->nit; i++)
+        if (!r->it[i] || r->it[i]->t != ZHC_T_ARR || r->it[i]->nit != c->nit) return -1;
+    if (c->nit == 0) return 1;
+    if (c->it[0] && c->it[0]->t == ZHC_T_STR) {
+        int j;
+        for (i = 0; i < c->nit; i++) {
+            zhc_val* n = c->it[i];
+            if (!n || n->t != ZHC_T_STR || !n->s || n->s[0] == 0) return -1;
+            for (j = 0; j < i; j++)
+                if (strcmp(c->it[j]->s, n->s) == 0) return -1;
+        }
+        for (i = 0; i < c->nit; i++)
+            if (zhc_col_infer(r, i) < 0) return -1;
+        return 2;
+    }
     for (i = 0; i < c->nit; i++) {
         zhc_val* it = c->it[i];
         zhc_val* n;
         zhc_val* t;
-        if (!it || it->t != ZHC_T_REC || it->nkv != 2) return 0;
+        if (!it || it->t != ZHC_T_REC || it->nkv != 2) return -1;
         n = zhc_rec_get(it, "名");
         t = zhc_rec_get(it, "类型");
-        if (!n || n->t != ZHC_T_STR || !t || t->t != ZHC_T_STR) return 0;
-        if (zhc_tcode(t->s) < 0) return 0;
+        if (!n || n->t != ZHC_T_STR || !t || t->t != ZHC_T_STR) return -1;
+        if (zhc_tcode(t->s) < 0) return -1;
     }
     return 1;
 }
@@ -2752,24 +2841,34 @@ static zhc_val* zhc_jp_val(zhc_jp* j) {
             j->ok = 0;
             return NULL;
         }
-        if (zhc_is_tabsig(rec)) {           /* 表签名 -> 还原成表 */
-            zhc_val* tab = zhc_newv(ZHC_T_TAB);
-            zhc_val* cs = zhc_rec_get(rec, "列");
-            zhc_val* rs = zhc_rec_get(rec, "行");
-            int i, c;
-            for (i = 0; i < cs->nit; i++) {
-                zhc_val* it = cs->it[i];
-                zhc_addcol(tab, zhc_rec_get(it, "名")->s, zhc_rec_get(it, "类型")->s);
+        {
+            int kind = zhc_tab_shape(rec);
+            if (kind < 0) {                 /* 是表形状但不合规：报 E405，不再静默降级成记录 */
+                j->emsg = "「列」「行」形状非法，无法还原成表（列须为 {名,类型} 对象数组或列名文本数组，行须与列数一致）";
+                j->ok = 0;
+                return NULL;
             }
-            for (i = 0; i < rs->nit; i++) {
-                zhc_val* r = rs->it[i];
-                zhc_val* o;
-                if (!r || r->t != ZHC_T_ARR || r->nit != tab->ncol) { j->ok = 0; return NULL; }
-                o = zhc_newv(ZHC_T_REC);
-                for (c = 0; c < tab->ncol; c++) zhc_rec_put(o, tab->col[c], zhc_coerce(r->it[c], tab->cty[c], tab->col[c]));
-                zhc_push(tab, o);
+            if (kind > 0) {                 /* 表形状 -> 还原成表 */
+                zhc_val* tab = zhc_newv(ZHC_T_TAB);
+                zhc_val* cs = zhc_rec_get(rec, "列");
+                zhc_val* rs = zhc_rec_get(rec, "行");
+                int i, c;
+                for (i = 0; i < cs->nit; i++) {
+                    if (kind == 1) {
+                        zhc_val* it = cs->it[i];
+                        zhc_addcol(tab, zhc_rec_get(it, "名")->s, zhc_rec_get(it, "类型")->s);
+                    } else {
+                        zhc_addcol(tab, cs->it[i]->s, zhc_tname(zhc_col_infer(rs, i)));
+                    }
+                }
+                for (i = 0; i < rs->nit; i++) {
+                    zhc_val* r = rs->it[i];
+                    zhc_val* o = zhc_newv(ZHC_T_REC);
+                    for (c = 0; c < tab->ncol; c++) zhc_rec_put(o, tab->col[c], zhc_coerce(r->it[c], tab->cty[c], tab->col[c]));
+                    zhc_push(tab, o);
+                }
+                return tab;
             }
-            return tab;
         }
         return rec;
     }
@@ -2824,9 +2923,10 @@ static zhc_val* zhc_fromjson(const char* s) {
     j.p = s ? s : "";
     j.e = j.p + strlen(j.p);
     j.ok = 1;
+    j.emsg = NULL;
     v = zhc_jp_val(&j);
     if (!j.ok || v == NULL) {
-        zhc_rt_err("E405", "解JSON", "文本不是合法 JSON");
+        zhc_rt_err("E405", "解JSON", j.emsg ? j.emsg : "文本不是合法 JSON");
         return zhc_mknull();
     }
     zhc_jp_ws(&j);
