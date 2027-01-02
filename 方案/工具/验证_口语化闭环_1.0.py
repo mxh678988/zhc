@@ -30,6 +30,9 @@ ap.add_argument("--tag", default="kou_v15_v16")
 ap.add_argument("--ids", default="")
 ap.add_argument("--rounds", type=int, default=3)
 ap.add_argument("--only-intent", action="store_true", help="只跑意图判定，不跑生成")
+ap.add_argument("--集", default="主", choices=["主", "L3扩充", "全部"],
+                help="主=评测集_口语化_1.2.json（61 条）；L3扩充=评测集_口语化_L3扩充_1.0.json（20 条 L3）；"
+                     "全部=两者合并（81 条，L3 合计 31 条）")
 a = ap.parse_args()
 
 
@@ -37,9 +40,18 @@ def log(m):
     print("[%s] %s" % (time.strftime("%H:%M:%S"), m), flush=True)
 
 
-data = json.load(io.open(os.path.join(ZHC, "方案", "评测集_口语化_1.2.json"), encoding="utf-8"))
-if isinstance(data, dict):
-    data = data.get("样本") or list(data.values())
+集文件 = {"主": ["评测集_口语化_1.2.json"],
+          "L3扩充": ["评测集_口语化_L3扩充_1.0.json"],
+          "全部": ["评测集_口语化_1.2.json", "评测集_口语化_L3扩充_1.0.json"]}[a.集]
+data = []
+for 名 in 集文件:
+    o = json.load(io.open(os.path.join(ZHC, "方案", 名), encoding="utf-8"))
+    if isinstance(o, dict):
+        o = o.get("样本") or list(o.values())
+    data.extend(o)
+题号 = [int(x["i"]) for x in data]
+if len(题号) != len(set(题号)):
+    raise SystemExit("[FATAL] 集合题号重复：%s" % sorted(t for t in set(题号) if 题号.count(t) > 1))
 if a.ids.strip():
     want = {int(x) for x in a.ids.split(",") if x.strip()}
     data = [x for x in data if int(x["i"]) in want]
