@@ -65,7 +65,7 @@ GIT = _解析git()
 
 ZHC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .../output/zhc
 FZROOT = os.path.join(ZHC, "推理", "冻结")
-FZ = os.path.join(FZROOT, "ZHC-LANG-2.8")
+FZ = os.path.join(FZROOT, "ZHC-LANG-2.9")
 台账 = os.path.join(ZHC, "推理", "冻结", "清单.json")
 契约 = os.path.join(ZHC, "方案", "契约_1.9.json")
 基线目录 = os.path.join(ZHC, "方案", "基线数据")

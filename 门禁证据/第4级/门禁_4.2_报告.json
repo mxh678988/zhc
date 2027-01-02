@@ -103,7 +103,7 @@
     {
       "项": "A5.2 astro build 成功",
       "通过": true,
-      "说明": "\u001b[2m08:27:53\u001b[22m \u001b[34m[build]\u001b[39m \u001b[1mComplete!\u001b[22m"
+      "说明": "\u001b[2m09:43:47\u001b[22m \u001b[34m[build]\u001b[39m \u001b[1mComplete!\u001b[22m"
     },
     {
       "项": "A5.3 构建产物无 <script>/<link>",
@@ -228,7 +228,7 @@
     {
       "项": "M5.1 tasks/create 建任务",
       "通过": true,
-      "说明": "t-0cdeb744f215"
+      "说明": "t-8382ab51328c"
     },
     {
       "项": "M5.2 tasks/get 轮询至完成",
