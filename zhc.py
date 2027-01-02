@@ -701,14 +701,14 @@ def _bi_getenv(args):
 
 
 def _bi_addr2str(args):
-    return f"zhc_addr((uintptr_t)({_as_ptr(args, 0)}))", "str"
+    return f"zhc_dup(zhc_addr((uintptr_t)({_as_ptr(args, 0)})))", "str"
 
 
 # ---- 控制台输入与文件 I/O（P0 标准库最小集） ----
 
 def _bi_input(args):
     prompt = args[0][0] if args else '""'
-    return f"zhc_input((const char*)({prompt}))", "str"
+    return f"zhc_dup(zhc_input((const char*)({prompt})))", "str"
 
 
 def _bi_read_file(args):
@@ -979,8 +979,8 @@ BUILTIN_DOC = {
     "读四字": ("读四字(内存块, 偏移) -> 整数", "读 64 位无符号数"),
     "弹窗": ("弹窗(正文, 标题) -> 整数", "弹出系统消息框，返回按键值"),
     "取环境": ("取环境(变量名) -> 文本", "读取环境变量，不存在时返回空文本"),
-    "地址转文本": ("地址转文本(内存块) -> 文本", "把地址格式化为 0x 开头的文本"),
-    "输入": ("输入([提示]) -> 文本", "在控制台打印提示并读入一行（结果下次调用会被覆盖）"),
+    "地址转文本": ("地址转文本(内存块) -> 文本", "把地址格式化为 0x 开头的文本；用完可 释放文本 回收"),
+    "输入": ("输入([提示]) -> 文本", "在控制台打印提示并读入一行；用完可 释放文本 回收"),
     "读文件": ("读文件(路径) -> 文本", "按 UTF-8 读取整个文件，失败返回空文本；用完须 释放文本"),
     "写文件": ("写文件(路径, 内容) -> 整数", "整体覆盖写入，返回字节数，失败返回 -1；内容可为文本或数值（自动转文本）"),
     "追加文件": ("追加文件(路径, 内容) -> 整数", "在文件末尾追加，返回字节数，失败返回 -1；内容可为文本或数值"),
@@ -994,7 +994,7 @@ BUILTIN_DOC = {
     "切分段": ("切分段(文本, 分隔符, 序号) -> 文本", "取第 N 段（自 0 起），分隔符为空文本时取第 N 个字符，越界返回空文本；返回值为新分配文本，多次取值互不覆盖，可用 释放文本 回收（不释放则随进程退出回收）"),
     "参数个数": ("参数个数() -> 整数", "命令行参数个数，含程序名"),
     "取参数": ("取参数(序号) -> 文本", "取第 N 个命令行参数（自 0 起），越界返回空文本"),
-    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 / 转JSON / 读文件行 / 取字符 / 切分段 申请的内存；文本字面量与 输入 的返回值不在登记表内，对其调用会被安全忽略并继续运行，不会崩溃"),
+    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 / 转JSON / 读文件行 / 取字符 / 切分段 / 输入 / 地址转文本 申请的内存；文本字面量不在登记表内，对其调用会被安全忽略并继续运行，不会崩溃"),
     "连接": ("连接(文本A, 文本B) -> 文本", "拼接两段文本，结果须 释放文本"),
     "转文本": ("转文本(值) -> 文本", "整数/浮点/逻辑/文本 转文本，结果须 释放文本"),
     "文本长度": ("文本长度(文本) -> 整数", "按字符数（非字节数）返回长度，中文算 1 个"),
@@ -1756,6 +1756,8 @@ static const char* zhc_getenv(const char* n) {
     return zhc_dup(v ? v : "");
 }
 
+/* 单例缓冲，仅供立即格式化；生成点 _bi_addr2str 另复制一份独立堆文本交给程序
+   （ZHC-LANG-2.11），故连续两次 地址转文本 互不覆盖。 */
 static char zhc_addrbuf[24];
 
 static const char* zhc_addr(uintptr_t p) {
@@ -1817,7 +1819,9 @@ static int zhc_cp_to_utf8(const char* src, int n, char* dst, int cap, UINT cp) {
     return ok;
 }
 
-/* 提示语后读一行；中文输入若为 ANSI/GBK 编码则自动转 UTF-8。返回值下次调用会被覆盖 */
+/* 提示语后读一行；中文输入若为 ANSI/GBK 编码则自动转 UTF-8。
+   接收用单例缓冲（zhc_inbuf / zhc_inbuf2），生成点 _bi_input 另复制一份独立堆文本交给程序
+   （ZHC-LANG-2.11）：返回值不再被下次 输入 覆盖，且可用 释放文本 回收。 */
 static const char* zhc_input(const char* prompt) {
     size_t n;
     if (prompt && prompt[0]) zhc_wputs(prompt);
@@ -1831,13 +1835,44 @@ static const char* zhc_input(const char* prompt) {
     return zhc_inbuf;
 }
 
-/* ---- 文件读写 ---- */
+/* ---- 文件读写 ----
+   路径统一按 UTF-8 解读：ZHC 源码是 UTF-8，程序里的路径字面量也是 UTF-8；
+   直接用 fopen 会按 ANSI(cp936) 解读多字节路径，含中文的路径因此静默打不开
+   （读文件返回空文本、文件存在返回 假，rc 仍为 0）。改为 UTF-8 -> 宽字符 -> _wfopen；
+   老式 GBK 源码的路径字面量按 GBK 落字节，故 UTF-8 解不出时回退 CP_ACP 再试一次。
+   跨目标口径：宽字符入口 _wfopen 只在原生 Windows 目标使用；wasm32-wasip1 路径本是 UTF-8 字节，
+   直接 fopen 即可；wasm32-unknown-unknown 的 fopen 是垫片桩。故本函数按 _WIN32 条件编译分流，
+   两个 wasm 目标一律不引 _wfopen（引了就是「wasm 下无此符号」的构建失败）。 */
+static FILE* zhc_fopen_u8(const char* path, const char* mode) {
+    if (!path) return NULL;
+#if defined(_WIN32)
+    {
+        wchar_t wp[1024];
+        wchar_t wm[8];
+        int n, m;
+        n = MultiByteToWideChar(CP_UTF8, 0, path, -1, wp, (int)(sizeof wp / sizeof wp[0]));
+        if (n <= 0)
+            n = MultiByteToWideChar(CP_ACP, 0, path, -1, wp, (int)(sizeof wp / sizeof wp[0]));
+        if (n <= 0) return NULL;
+        m = MultiByteToWideChar(CP_UTF8, 0, mode, -1, wm, (int)(sizeof wm / sizeof wm[0]));
+        if (m <= 0) return NULL;
+        return _wfopen(wp, wm);
+    }
+#else
+    /* 两个 wasm 目标都没有 _wfopen（那是 MSVC CRT 的宽字符入口）。
+       wasm32-wasip1：路径本身就是 UTF-8 字节，wasi-libc 的 fopen 按其原生语义打开，无需转宽字符；
+       wasm32-unknown-unknown：fopen 是 noos 垫片的桩，按既有口径返回 NULL（该目标的文件 I/O
+       已在编译期被 E314 拒绝，运行期不会走到这里）。 */
+    return fopen(path, mode);
+#endif
+}
+
 static const char* zhc_read_file(const char* path) {
     char* b;
     FILE* f;
     long n;
     size_t got;
-    f = fopen(path, "rb");
+    f = zhc_fopen_u8(path, "rb");
     if (!f) { b = (char*)malloc(1); if (b) b[0] = 0; return b; }
     fseek(f, 0, SEEK_END);
     n = ftell(f);
@@ -1883,7 +1918,7 @@ static const char* zhc_read_file(const char* path) {
 }
 
 static int zhc_write_file(const char* path, const char* s, int append) {
-    FILE* f = fopen(path, append ? "ab" : "wb");
+    FILE* f = zhc_fopen_u8(path, append ? "ab" : "wb");
     if (!f) return -1;
     if (!s) s = "";
     size_t n = strlen(s);
@@ -1893,7 +1928,15 @@ static int zhc_write_file(const char* path, const char* s, int append) {
 }
 
 static int zhc_file_exists(const char* path) {
-    DWORD a = GetFileAttributesA(path);
+    wchar_t wp[1024];
+    DWORD a;
+    int n;
+    if (!path) return 0;
+    n = MultiByteToWideChar(CP_UTF8, 0, path, -1, wp, (int)(sizeof wp / sizeof wp[0]));
+    if (n <= 0)
+        n = MultiByteToWideChar(CP_ACP, 0, path, -1, wp, (int)(sizeof wp / sizeof wp[0]));
+    if (n <= 0) return 0;
+    a = GetFileAttributesW(wp);
     return (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) ? 1 : 0;
 }
 
@@ -2078,7 +2121,7 @@ static int zhc_write_line(const char* path, const char* s) {
     FILE* f;
     size_t n, w, w2;
     if (!s) s = "";
-    f = fopen(path, "ab");
+    f = zhc_fopen_u8(path, "ab");
     if (!f) return -1;
     n = strlen(s);
     w = fwrite(s, 1, n, f);
@@ -2089,7 +2132,7 @@ static int zhc_write_line(const char* path, const char* s) {
 
 /* 文件字节数，失败返回 -1 */
 static int64_t zhc_file_size(const char* path) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = zhc_fopen_u8(path, "rb");
     long sz;
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
@@ -3001,7 +3044,9 @@ static int zhc_as_bool(zhc_val* v) {
 }
 
 /* 任意值 -> 文本：标量按 输出 的口径给可读文本，容器给单行 JSON（与 转JSON 同口径）。
-   4 格环形缓冲，允许同一次 输出 里连写几个不同的动态值而不被覆盖。 */
+   4 格环形缓冲，允许同一次 输出 里连写几个不同的动态值而不被覆盖。
+   该环形缓冲只服务 输出 / 遍历 这类即用即弃的内部场景；凡把结果交给程序变量或参数的
+   生成点一律再套一层 zhc_dup（ZHC-LANG-2.11），避免第 5 个值回头覆盖第 1 个。 */
 static const char* zhc_as_str(zhc_val* v) {
     static char bufs[4][512];
     static int slot = 0;
@@ -4183,7 +4228,7 @@ class Mxh_K0_Compiler:
         if e_typ == "list":
             vtyp, vexpr = "int", f"_ix{seq}"
         elif e_typ == "record":
-            vtyp, vexpr = "str", f"zhc_as_str(zhc_iter({it}, _ix{seq}))"
+            vtyp, vexpr = "str", f"zhc_dup(zhc_as_str(zhc_iter({it}, _ix{seq})))"
         else:                       # 表 / 任意值
             vtyp, vexpr = "any", f"zhc_iter({it}, _ix{seq})"
         cname = self.declare(name, vtyp)
@@ -4377,7 +4422,7 @@ class Mxh_K0_Compiler:
             if want == "double":
                 return f"zhc_as_flt({code})", "double"
             if want == "str":
-                return f"zhc_as_str({code})", "str"
+                return f"zhc_dup(zhc_as_str({code}))", "str"
             return f"zhc_as_int({code})", "int"
         if typ in CONTAINER_TYPES:
             raise Mxh_K4_编译错误(
@@ -4601,7 +4646,7 @@ class Mxh_K0_Compiler:
                 if to == "bool":
                     return f"zhc_as_bool({code})"
                 if to == "str":
-                    return f"zhc_as_str({code})"
+                    return f"zhc_dup(zhc_as_str({code}))"
                 if to == "ptr":
                     return f"((void*)(intptr_t)zhc_as_int({code}))"
             if to == "any":
