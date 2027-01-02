@@ -755,12 +755,12 @@ def _bi_line_count(args):
 
 
 def _bi_read_line(args):
-    return ("zhc_read_line((const char*)(%s),(int64_t)(%s))"
+    return ("zhc_dup(zhc_read_line((const char*)(%s),(int64_t)(%s)))"
             % (args[0][0], _as_i64(args, 1))), "str"
 
 
 def _bi_char_at(args):
-    return ("zhc_char_at((const char*)(%s),(int64_t)(%s))"
+    return ("zhc_dup(zhc_char_at((const char*)(%s),(int64_t)(%s)))"
             % (args[0][0], _as_i64(args, 1))), "str"
 
 
@@ -770,7 +770,7 @@ def _bi_seg_count(args):
 
 
 def _bi_seg_at(args):
-    return ("zhc_seg_at((const char*)(%s),(const char*)(%s),(int64_t)(%s))"
+    return ("zhc_dup(zhc_seg_at((const char*)(%s),(const char*)(%s),(int64_t)(%s)))"
             % (args[0][0], _text_arg(args, 1), _as_i64(args, 2))), "str"
 
 
@@ -988,13 +988,13 @@ BUILTIN_DOC = {
     "文件大小": ("文件大小(路径) -> 整数", "文件字节数，失败返回 -1"),
     "文件存在": ("文件存在(路径) -> 逻辑", "文件存在返回 真"),
     "文件行数": ("文件行数(路径) -> 整数", "文件总行数，末行无换行也算一行；文件不存在或为空返回 0"),
-    "读文件行": ("读文件行(路径, 行号) -> 文本", "取第 N 行（自 0 起，不含行尾换行），越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
-    "取字符": ("取字符(文本, 序号) -> 文本", "取第 N 个字符（自 0 起，按字符不按字节，中文算 1 个），越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
+    "读文件行": ("读文件行(路径, 行号) -> 文本", "取第 N 行（自 0 起，不含行尾换行），越界返回空文本；返回值为新分配文本，多次取值互不覆盖，可用 释放文本 回收（不释放则随进程退出回收）"),
+    "取字符": ("取字符(文本, 序号) -> 文本", "取第 N 个字符（自 0 起，按字符不按字节，中文算 1 个），越界返回空文本；返回值为新分配文本，多次取值互不覆盖，可用 释放文本 回收（不释放则随进程退出回收）"),
     "切分段数": ("切分段数(文本, 分隔符) -> 整数", "按分隔符切分后的段数；分隔符为空文本时按字符计（每字符一段）"),
-    "切分段": ("切分段(文本, 分隔符, 序号) -> 文本", "取第 N 段（自 0 起），分隔符为空文本时取第 N 个字符，越界返回空文本；返回值下次调用会被覆盖，不需 释放文本"),
+    "切分段": ("切分段(文本, 分隔符, 序号) -> 文本", "取第 N 段（自 0 起），分隔符为空文本时取第 N 个字符，越界返回空文本；返回值为新分配文本，多次取值互不覆盖，可用 释放文本 回收（不释放则随进程退出回收）"),
     "参数个数": ("参数个数() -> 整数", "命令行参数个数，含程序名"),
     "取参数": ("取参数(序号) -> 文本", "取第 N 个命令行参数（自 0 起），越界返回空文本"),
-    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 / 转JSON 申请的内存；其余文本（含文本字面量、取字符/切分段/读文件行/输入/取环境/取参数 的返回值）不可释放，内核会忽略该调用并继续运行，不会崩溃"),
+    "释放文本": ("释放文本(文本)", "释放 读文件 / 连接 / 转文本 / 转JSON / 读文件行 / 取字符 / 切分段 申请的内存；文本字面量与 输入 的返回值不在登记表内，对其调用会被安全忽略并继续运行，不会崩溃"),
     "连接": ("连接(文本A, 文本B) -> 文本", "拼接两段文本，结果须 释放文本"),
     "转文本": ("转文本(值) -> 文本", "整数/浮点/逻辑/文本 转文本，结果须 释放文本"),
     "文本长度": ("文本长度(文本) -> 整数", "按字符数（非字节数）返回长度，中文算 1 个"),
@@ -1912,7 +1912,9 @@ static int64_t zhc_line_count(const char* path) {
     return n;
 }
 
-/* 取第 N 行（自 0 起），去掉行尾回车；越界返回空文本。返回值下次调用会被覆盖，不需 释放文本 */
+/* 取第 N 行（自 0 起），去掉行尾回车；越界返回空文本。
+   ZHC-LANG-2.10：返回值由 zhc_dup 复制并登记所有权，与后续调用互不覆盖，可用 释放文本 回收。
+   zhc_linebuf 仅作本函数内部的中转缓冲，不再外泄指针。 */
 static char zhc_linebuf[65536];
 static const char* zhc_read_line(const char* path, int64_t idx) {
     const char* t;
@@ -1942,7 +1944,9 @@ static const char* zhc_read_line(const char* path, int64_t idx) {
     return zhc_linebuf;
 }
 
-/* 取第 N 个字符（按 UTF-8 字符计，自 0 起）；越界返回空文本。返回值下次调用会被覆盖，不需 释放文本。
+/* 取第 N 个字符（按 UTF-8 字符计，自 0 起）；越界返回空文本。
+   ZHC-LANG-2.10：返回值由 zhc_dup 复制并登记所有权，与后续调用互不覆盖，可用 释放文本 回收。
+   zhc_charbuf 仅作本函数内部的中转缓冲，不再外泄指针。
    本组三个函数刻意不使用 memcpy／memcmp：noos 目标的 mini-libc 只提供 strlen／malloc／free。 */
 static char zhc_charbuf[8];
 static size_t zhc_utf8_step(const char* s, size_t i, size_t len) {
@@ -2003,7 +2007,9 @@ static int64_t zhc_seg_count(const char* s, const char* sep) {
 }
 
 /* 取第 N 段（自 0 起）；分隔符为空文本时按字符切（每字符一段），越界返回空文本。
-   超长段截到 zhc_segbuf 容量－1 字节。返回值下次调用会被覆盖，不需 释放文本。 */
+   超长段截到 zhc_segbuf 容量－1 字节。
+   ZHC-LANG-2.10：返回值由 zhc_dup 复制并登记所有权，与后续调用互不覆盖，可用 释放文本 回收。
+   zhc_segbuf 仅作本函数内部的中转缓冲，不再外泄指针。 */
 static char zhc_segbuf[16384];
 static const char* zhc_seg_at(const char* s, const char* sep, int64_t idx) {
     size_t i = 0, len, sl, k, m, step;
